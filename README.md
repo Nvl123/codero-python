@@ -87,6 +87,15 @@ python -m codero_cli cek
    codero list
    ```
 
+**Cara manual lewat GUI (alternatif langkah 2, tanpa PowerShell):**
+
+1. Tekan **Win + R**, ketik `sysdm.cpl`, lalu **Enter**.
+2. Buka tab **Advanced** → klik **Environment Variables...**
+3. Di bagian **User variables for ...**, pilih **Path** → klik **Edit...**
+4. Klik **New**, lalu tempel folder `Scripts` dari langkah 1 (contoh: `C:\Users\NAMA\AppData\Local\Python\pythoncore-3.14-64\Scripts`).
+5. Klik **OK** di ketiga jendela untuk menyimpan.
+6. **Tutup lalu buka ulang** CMD / PowerShell / VS Code, lalu coba `codero list`.
+
 **Kalau masih belum dikenali:**
 
 - Pastikan file `codero.exe` memang ada di folder `Scripts` tadi:
