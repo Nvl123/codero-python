@@ -1,0 +1,177 @@
+"""Entrypoint CLI `codero` untuk kurikulum Python Codero."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from . import __version__
+from .checker import check_week_folder, format_check_report
+from .config import get_pip_upgrade_url, get_repo_slug
+from .fetcher import CoderoFetchError, fetch_week, load_manifest, resolve_week
+
+
+def _configure_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+def _open_folder(folder: Path) -> None:
+    target = folder.resolve()
+    code_bin = shutil.which("code")
+    if code_bin:
+        try:
+            subprocess.Popen(
+                [code_bin, str(target)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            print(f"📂 Membuka di VS Code: {target}")
+            return
+        except Exception:
+            pass
+
+    if os.name == "nt":
+        try:
+            os.startfile(str(target))  # type: ignore[attr-defined]
+            print(f"📂 Membuka folder di File Explorer: {target}")
+            return
+        except Exception:
+            pass
+
+    print(f"📂 Lokasi folder: {target}")
+
+
+def _cmd_list(args: argparse.Namespace) -> int:
+    manifest = load_manifest(local_repo=args.lokal)
+    weeks = manifest.get("weeks") or []
+    print("=" * 56)
+    print(f"  🐍 {manifest.get('curriculum', 'Codero Python')} ({get_repo_slug()})")
+    print("=" * 56)
+    if not weeks:
+        print("Belum ada week yang dipublikasikan.")
+        return 0
+    for w in weeks:
+        wid = w.get("id", "?")
+        title = w.get("title", wid)
+        target = w.get("target_dir", w.get("folder", ""))
+        summary = w.get("summary", "")
+        print(f"\n• {wid}  →  folder: {target}")
+        print(f"  {title}")
+        if summary:
+            print(f"  Topik: {summary}")
+    print("\nCara ambil misi:")
+    print("  codero ambil week1")
+    print("  codero ambil week1 --buka   (langsung buka di VS Code)")
+    return 0
+
+
+def _cmd_ambil(args: argparse.Namespace) -> int:
+    manifest = load_manifest(local_repo=args.lokal)
+    entry = resolve_week(manifest, args.week)
+    print(f"⏳ Mengambil {entry.get('title', entry.get('id'))}...")
+    target_dir, files = fetch_week(
+        entry,
+        dest_parent=Path.cwd(),
+        dest_name=args.ke,
+        overwrite=args.ulang,
+        local_repo=args.lokal,
+    )
+    print(f"\n✅ Berhasil! Folder siap dipakai: {target_dir}")
+    print("📄 File yang diunduh:")
+    for f in files:
+        print(f"   • {f}")
+
+    print("\nLangkah berikutnya:")
+    print(f"  cd {target_dir.name}")
+    print("  codero cek")
+    if args.buka:
+        _open_folder(target_dir)
+    return 0
+
+
+def _cmd_cek(args: argparse.Namespace) -> int:
+    folder = Path(args.folder).expanduser() if args.folder else Path.cwd()
+    if not folder.is_dir():
+        print(f"❌ Folder tidak ditemukan: {folder}", file=sys.stderr)
+        return 1
+    checker_id, results = check_week_folder(folder)
+    print(format_check_report(folder.resolve(), checker_id, results))
+    main_results = [r for r in results if not r.is_bonus]
+    if main_results and all(r.passed for r in main_results):
+        return 0
+    return 1 if results else 0
+
+
+def _cmd_buka(args: argparse.Namespace) -> int:
+    folder = Path(args.folder).expanduser() if args.folder else Path.cwd()
+    if not folder.is_dir():
+        print(f"❌ Folder tidak ditemukan: {folder}", file=sys.stderr)
+        return 1
+    _open_folder(folder)
+    return 0
+
+
+def _cmd_update(_: argparse.Namespace) -> int:
+    url = get_pip_upgrade_url()
+    print(f"🔄 Memperbarui codero-cli dari {url}...")
+    proc = subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", url])
+    if proc.returncode == 0:
+        print("✅ codero-cli sudah versi terbaru!")
+    return proc.returncode
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="codero",
+        description="CLI Kurikulum Python Codero — ambil misi mingguan & cek progres!",
+    )
+    parser.add_argument("--version", action="version", version=f"codero {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_list = sub.add_parser("list", aliases=["daftar"], help="Lihat daftar week yang tersedia")
+    p_list.add_argument("--lokal", default=None, help="Path folder repo lokal (untuk uji guru)")
+    p_list.set_defaults(func=_cmd_list)
+
+    p_ambil = sub.add_parser("ambil", aliases=["get"], help="Unduh materi week ke folder saat ini")
+    p_ambil.add_argument("week", help="ID atau nomor week (contoh: week1, 1, petualangan_emoji)")
+    p_ambil.add_argument("--ke", default=None, help="Nama folder tujuan khusus")
+    p_ambil.add_argument("--ulang", action="store_true", help="Timpa folder jika sudah ada")
+    p_ambil.add_argument("--buka", action="store_true", help="Langsung buka folder di VS Code / Explorer")
+    p_ambil.add_argument("--lokal", default=None, help="Path folder repo lokal (untuk uji guru)")
+    p_ambil.set_defaults(func=_cmd_ambil)
+
+    p_cek = sub.add_parser("cek", aliases=["check"], help="Cek progres misi di folder saat ini")
+    p_cek.add_argument("folder", nargs="?", default=None, help="Folder misi (default: folder saat ini)")
+    p_cek.set_defaults(func=_cmd_cek)
+
+    p_buka = sub.add_parser("buka", aliases=["open"], help="Buka folder di VS Code / Explorer")
+    p_buka.add_argument("folder", nargs="?", default=None, help="Folder target (default: folder saat ini)")
+    p_buka.set_defaults(func=_cmd_buka)
+
+    p_upd = sub.add_parser("update", help="Perbarui codero-cli ke versi terbaru")
+    p_upd.set_defaults(func=_cmd_update)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    _configure_utf8_stdio()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return int(args.func(args))
+    except CoderoFetchError as exc:
+        print(f"\n❌ {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\nDibatalkan.", file=sys.stderr)
+        return 130

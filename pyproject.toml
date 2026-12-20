@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codero-cli"
+version = "1.0.0"
+description = "CLI Kurikulum Python Codero — ambil misi mingguan dan cek progres otomatis"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+codero = "codero_cli.main:main"
+
+[tool.setuptools.packages.find]
+include = ["codero_cli*"]
