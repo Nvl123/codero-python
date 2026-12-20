@@ -54,13 +54,59 @@ Kerjakan file berurutan dari `01_misi_salam_emoji.py` sampai `05_tantangan_bonus
 
 ## 4. Jika Ada Kendala (Troubleshooting)
 
-- **Muncul `'codero' is not recognized`:**
-  Gunakan perintah alternatif ini (hasilnya sama persis!):
-  ```cmd
-  python -m codero_cli list
-  python -m codero_cli ambil week1 --buka
-  python -m codero_cli cek
+### `'codero' is not recognized` — perintah `codero` tidak dikenali
+
+Ini **bukan error kode** dan **tidak perlu environment variable khusus**. Penyebab paling umum: folder `Scripts` Python belum masuk ke `PATH` Windows, atau di laptop ada lebih dari satu versi Python.
+
+**Solusi cepat (langsung jalan, tanpa setting apa pun):**
+Ganti `codero` dengan `python -m codero_cli`. Hasilnya **sama persis**:
+```cmd
+python -m codero_cli list
+python -m codero_cli ambil week1 --buka
+python -m codero_cli cek
+```
+
+**Solusi permanen (cukup sekali) — tambahkan folder Scripts ke PATH:**
+
+1. Cek lokasi folder `Scripts` Python yang kamu pakai:
+   ```powershell
+   python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+   ```
+   Contoh hasil: `C:\Users\NAMA\AppData\Local\Python\pythoncore-3.14-64\Scripts`
+
+2. Tambahkan folder itu ke `PATH` user lewat PowerShell:
+   ```powershell
+   $scripts = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+   [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$scripts", "User")
+   ```
+
+3. **Tutup lalu buka ulang** CMD / PowerShell / VS Code. Ini **wajib**, karena terminal lama belum membaca `PATH` baru.
+
+4. Coba lagi:
+   ```cmd
+   codero list
+   ```
+
+**Kalau masih belum dikenali:**
+
+- Pastikan file `codero.exe` memang ada di folder `Scripts` tadi:
+  ```powershell
+  $scripts = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+  Test-Path (Join-Path $scripts "codero.exe")
   ```
+  Jika hasilnya `False`, install ulang dengan Python yang sama:
+  ```cmd
+  python -m pip install --force-reinstall https://github.com/Nvl123/codero-python/archive/refs/heads/main.zip
+  ```
+
+- **Punya lebih dari satu Python** (mis. 3.9, 3.12 dari Microsoft Store, 3.14)? Perintah `codero` hanya terpasang di folder `Scripts` milik Python yang dipakai saat install. Supaya tidak tertukar, selalu pakai `python -m pip ...` untuk install dan `python -m codero_cli ...` untuk menjalankan.
+
+- **Python dari Microsoft Store** kadang menyimpan script di lokasi berbeda. Cara `python -m codero_cli ...` selalu aman dipakai.
+
+- **Setelah `codero update` / install ulang** tapi masih tidak dikenali, berarti terminal belum di-restart. Tutup semua jendela terminal lalu buka lagi.
+
+### Kendala lain
+
 - **Emoji tampil kotak-kotak di CMD lama:**
   Jalankan lewat **Terminal VS Code** atau **Windows Terminal** agar emoji tampil berwarna dan rapi.
 - **Lupa folder hasil unduhan:**

@@ -94,3 +94,41 @@ codero ambil week2 --buka
 - Jika di laptop murid muncul `'codero' is not recognized`, gunakan alternatif `python -m codero_cli ambil week1 --buka`.
 - Gunakan URL `archive/refs/heads/main.zip` (sudah dipakai otomatis oleh `codero`) agar tidak terkena limit 60 request/jam GitHub API saat satu kelas memakai Wi-Fi yang sama.
 - Jika folder lokal murid sudah terisi kode mereka, `codero ambil week1` **tidak akan menimpa** kecuali murid sengaja menambahkan `--ulang`.
+
+---
+
+## 5. Troubleshooting `'codero' is not recognized` (Untuk Guru)
+
+Pesan ini **bukan bug** dan **tidak butuh environment variable khusus**. Artinya folder `Scripts` Python tidak ada di `PATH`, atau laptop murid punya beberapa versi Python. Ini langkah menanganinya:
+
+**Langkah 1 — Cek apakah `codero.exe` benar-benar terpasang:**
+```powershell
+$scripts = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+$scripts
+Test-Path (Join-Path $scripts "codero.exe")
+```
+- Jika `True`: file sudah ada, tinggal tambahkan `$scripts` ke `PATH` (Langkah 2).
+- Jika `False`: install ulang dengan Python yang aktif:
+  ```cmd
+  python -m pip install --force-reinstall https://github.com/Nvl123/codero-python/archive/refs/heads/main.zip
+  ```
+
+**Langkah 2 — Tambahkan folder Scripts ke `PATH` user:**
+```powershell
+$scripts = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$scripts", "User")
+```
+Lalu **tutup dan buka ulang** terminal/VS Code. Setelah itu `codero list` bisa dipakai.
+
+**Langkah 3 — Solusi cepat tanpa setting apa pun:**
+Selalu bisa memakai bentuk modul (hasil sama persis):
+```cmd
+python -m codero_cli list
+python -m codero_cli ambil week1 --buka
+python -m codero_cli cek
+```
+
+**Catatan penting soal multi-Python:**
+- Laptop dengan beberapa Python (mis. 3.9 + 3.12 Store + 3.14) sering tertukar. `codero.exe` hanya ada di folder `Scripts` milik Python yang dipakai saat `pip install`.
+- Paling aman: install dan jalankan **selalu** lewat `python -m pip ...` dan `python -m codero_cli ...` agar memakai Python yang sama.
+- Python dari **Microsoft Store** kadang menaruh script di lokasi berbeda; bentuk `python -m codero_cli` selalu aman.
