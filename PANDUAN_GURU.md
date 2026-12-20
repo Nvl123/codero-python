@@ -121,12 +121,15 @@ $scripts = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
 Lalu **tutup dan buka ulang** terminal/VS Code. Setelah itu `codero list` bisa dipakai.
 
 **Langkah 2b — Cara manual lewat GUI (alternatif Langkah 2, tanpa PowerShell):**
-1. Tekan **Win + R**, ketik `sysdm.cpl`, lalu **Enter**.
-2. Tab **Advanced** → **Environment Variables...**
-3. Di **User variables for ...**, pilih **Path** → **Edit...**
-4. Klik **New**, tempel folder `Scripts` hasil Langkah 1 (contoh: `C:\Users\NAMA\AppData\Local\Python\pythoncore-3.14-64\Scripts`).
-5. **OK** di ketiga jendela untuk menyimpan.
-6. **Tutup dan buka ulang** terminal/VS Code, lalu coba `codero list`.
+1. Tekan **Win + R**, tempel perintah ini, lalu **Enter** (langsung membuka Environment Variables):
+   ```
+   rundll32.exe sysdm.cpl,EditEnvironmentVariables
+   ```
+   > Alternatif: ketik `sysdm.cpl`, lalu buka tab **Advanced** → **Environment Variables...**
+2. Di **User variables for ...**, pilih **Path** → **Edit...**
+3. Klik **New**, tempel folder `Scripts` hasil Langkah 1 (contoh: `C:\Users\NAMA\AppData\Local\Python\pythoncore-3.14-64\Scripts`).
+4. **OK** di ketiga jendela untuk menyimpan.
+5. **Tutup dan buka ulang** terminal/VS Code, lalu coba `codero list`.
 
 **Langkah 3 — Solusi cepat tanpa setting apa pun:**
 Selalu bisa memakai bentuk modul (hasil sama persis):
