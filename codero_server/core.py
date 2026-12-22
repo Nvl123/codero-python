@@ -414,12 +414,12 @@ def format_wib(dt: datetime) -> str:
 
 
 def _normalize_mode(access: dict[str, Any], week_id: str) -> str:
-    raw = access.get("mode", "always")
+    raw = access.get("mode", "closed")
     if not isinstance(raw, str):
         raise ApiError(500, f"Mode akses week '{week_id}' harus berupa teks.")
     mode = raw.strip().lower().replace(" ", "_").replace("-", "_")
     aliases = {
-        "": "always",
+        "": "closed",
         "always": "always",
         "bebas": "always",
         "schedule": "schedule",
@@ -480,6 +480,10 @@ def evaluate_access(
     if now_dt.tzinfo is None:
         now_dt = now_dt.replace(tzinfo=timezone.utc)
     access = entry.get("access")
+    implicit_closed = access is None or (
+        isinstance(access, dict)
+        and not str(access.get("mode", "") or "").strip()
+    )
     if access is None:
         access = {}
     if not isinstance(access, dict):
@@ -497,7 +501,10 @@ def evaluate_access(
         allowed = True
     elif mode == "closed":
         allowed = False
-        message = f"Week '{week_id}' sedang ditutup oleh guru."
+        if implicit_closed:
+            message = f"Week '{week_id}' masih terkunci. Guru belum membukanya."
+        else:
+            message = f"Week '{week_id}' sedang ditutup oleh guru."
     elif mode == "schedule":
         if state == "inside":
             allowed = True
