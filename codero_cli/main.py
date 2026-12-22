@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ from .checker import check_week_folder, format_check_report
 from .config import get_pip_upgrade_url, get_repo_slug
 from .fetcher import (
     CoderoFetchError,
+    admin_week_action,
     fetch_week_local,
     fetch_week_remote,
     get_local_repo_dir,
@@ -153,6 +155,56 @@ def _cmd_buka(args: argparse.Namespace) -> int:
     return 0
 
 
+def _get_admin_password() -> str:
+    password = os.environ.get("CODERO_ADMIN_PASSWORD", "").strip()
+    if password:
+        return password
+    if sys.stdin.isatty():
+        try:
+            password = getpass.getpass("🔑 Password admin: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nDibatalkan.", file=sys.stderr)
+            return ""
+        if password:
+            return password
+    print(
+        "❌ Password admin belum diisi.\n"
+        "Set environment variable CODERO_ADMIN_PASSWORD atau masukkan saat diminta.",
+        file=sys.stderr,
+    )
+    return ""
+
+
+def _cmd_admin_buka(args: argparse.Namespace) -> int:
+    password = _get_admin_password()
+    if not password:
+        return 1
+    print(f"⏳ Membuka {args.week} lewat server Codero...")
+    data = admin_week_action("buka", args.week, password, durasi=args.durasi)
+    print(f"✅ {data.get('message', 'Week dibuka.')}")
+    return 0
+
+
+def _cmd_admin_tutup(args: argparse.Namespace) -> int:
+    password = _get_admin_password()
+    if not password:
+        return 1
+    print(f"⏳ Menutup {args.week} lewat server Codero...")
+    data = admin_week_action("tutup", args.week, password)
+    print(f"✅ {data.get('message', 'Week ditutup.')}")
+    return 0
+
+
+def _positive_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("Harus berupa angka bulat (menit).") from exc
+    if number <= 0:
+        raise argparse.ArgumentTypeError("Harus lebih dari 0 menit.")
+    return number
+
+
 def _cmd_update(_: argparse.Namespace) -> int:
     url = get_pip_upgrade_url()
     print_logo(f"Codero Python v{__version__} — Update CLI")
@@ -202,6 +254,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_buka = sub.add_parser("buka", aliases=["open"], help="Buka folder di VS Code / Explorer")
     p_buka.add_argument("folder", nargs="?", default=None, help="Folder target (default: folder saat ini)")
     p_buka.set_defaults(func=_cmd_buka)
+
+    p_admin = sub.add_parser(
+        "admin", help="Perintah guru: buka/tutup week dari jarak jauh (perlu password admin)"
+    )
+    admin_sub = p_admin.add_subparsers(dest="admin_action", required=True)
+
+    p_admin_buka = admin_sub.add_parser("buka", aliases=["open"], help="Buka week")
+    p_admin_buka.add_argument("week", help="ID atau nomor week (contoh: week1)")
+    p_admin_buka.add_argument(
+        "--durasi",
+        type=_positive_int,
+        default=None,
+        metavar="MENIT",
+        help="Tutup otomatis setelah N menit (opsional)",
+    )
+    p_admin_buka.set_defaults(func=_cmd_admin_buka)
+
+    p_admin_tutup = admin_sub.add_parser("tutup", aliases=["close"], help="Tutup week")
+    p_admin_tutup.add_argument("week", help="ID atau nomor week (contoh: week1)")
+    p_admin_tutup.set_defaults(func=_cmd_admin_tutup)
 
     p_upd = sub.add_parser("update", help="Perbarui codero-cli ke versi terbaru")
     p_upd.set_defaults(func=_cmd_update)

@@ -107,7 +107,7 @@ def _github_get(url: str, accept: str = "application/vnd.github+json") -> bytes:
             raise ApiError(
                 500,
                 f"Server gagal membaca repo private di GitHub (HTTP {exc.code}). "
-                "Periksa izin CODERO_GITHUB_TOKEN (Contents: Read-only).",
+                "Periksa izin CODERO_GITHUB_TOKEN (Contents: Read and write).",
             ) from exc
         if exc.code == 404:
             raise ApiError(
@@ -130,6 +130,107 @@ def _github_json(url: str, accept: str = "application/vnd.github+json") -> Any:
         return json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ApiError(500, f"Respons GitHub tidak valid: {exc}") from exc
+
+
+def _github_put_json(url: str, payload: dict[str, Any]) -> bytes:
+    token = _github_token()
+    if not token:
+        raise ApiError(
+            500,
+            "Server Codero belum dikonfigurasi: environment variable "
+            "CODERO_GITHUB_TOKEN belum diisi di Vercel.",
+        )
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        method="PUT",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json",
+            "User-Agent": "codero-server/1.0",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise ApiError(
+                500,
+                f"Server gagal menulis manifest ke repo private (HTTP {exc.code}). "
+                "Periksa izin CODERO_GITHUB_TOKEN (Contents: Read and write).",
+            ) from exc
+        if exc.code == 404:
+            raise ApiError(
+                500,
+                f"Manifest tidak ditemukan di GitHub (HTTP 404): {_github_repo()} "
+                f"({_github_branch()}).",
+            ) from exc
+        if exc.code == 409:
+            raise ApiError(
+                409, "Manifest baru saja berubah di GitHub (konflik). Coba lagi."
+            ) from exc
+        raise ApiError(
+            500, f"Gagal menyimpan perubahan manifest ke GitHub (HTTP {exc.code})."
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise ApiError(
+            500, f"Server Codero tidak bisa terhubung ke GitHub: {exc.reason}"
+        ) from exc
+
+
+def _load_manifest_for_update() -> tuple[dict[str, Any], str | None]:
+    """Ambil manifest beserta SHA blob GitHub (None untuk mode lokal)."""
+    local_dir = _local_weeks_dir()
+    if local_dir is not None:
+        return load_manifest(), None
+
+    api_base = _github_api_base()
+    repo = urllib.parse.quote(_github_repo(), safe="/")
+    branch = urllib.parse.quote(_github_branch(), safe="")
+    url = f"{api_base}/repos/{repo}/contents/weeks/manifest.json?ref={branch}"
+    data = _github_json(url)
+    if not isinstance(data, dict):
+        raise ApiError(500, "Respons GitHub untuk manifest tidak valid.")
+    sha = str(data.get("sha", "")).strip()
+    content = data.get("content")
+    if not sha or not isinstance(content, str):
+        raise ApiError(500, "Manifest dari GitHub tidak memiliki isi/SHA yang valid.")
+    try:
+        manifest = json.loads(base64.b64decode(content).decode("utf-8"))
+    except Exception as exc:
+        raise ApiError(500, f"Isi manifest.json di GitHub tidak valid: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise ApiError(500, "Isi manifest.json harus berupa objek JSON.")
+    return manifest, sha
+
+
+def _save_manifest_for_update(
+    manifest: dict[str, Any], sha: str | None, message: str
+) -> None:
+    serialized = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+    local_dir = _local_weeks_dir()
+    if local_dir is not None:
+        manifest_path = local_dir / "weeks" / "manifest.json"
+        try:
+            manifest_path.write_text(serialized, encoding="utf-8")
+        except OSError as exc:
+            raise ApiError(500, f"Gagal menulis manifest lokal: {exc}") from exc
+        return
+
+    api_base = _github_api_base()
+    repo = urllib.parse.quote(_github_repo(), safe="/")
+    url = f"{api_base}/repos/{repo}/contents/weeks/manifest.json"
+    payload: dict[str, Any] = {
+        "message": message,
+        "content": base64.b64encode(serialized.encode("utf-8")).decode("ascii"),
+        "branch": _github_branch(),
+    }
+    if sha:
+        payload["sha"] = sha
+    _github_put_json(url, payload)
 
 
 def load_manifest() -> dict[str, Any]:
@@ -323,6 +424,9 @@ def _normalize_mode(access: dict[str, Any], week_id: str) -> str:
         "bebas": "always",
         "schedule": "schedule",
         "jadwal": "schedule",
+        "closed": "closed",
+        "tutup": "closed",
+        "ditutup": "closed",
         "key": "key",
         "kunci": "key",
         "code": "key",
@@ -338,7 +442,7 @@ def _normalize_mode(access: dict[str, Any], week_id: str) -> str:
         raise ApiError(
             500,
             f"Mode akses week '{week_id}' tidak dikenal: {raw!r}. "
-            "Gunakan: always, schedule, key, atau schedule_or_key.",
+            "Gunakan: always, closed, schedule, key, atau schedule_or_key.",
         )
     return mode
 
@@ -391,6 +495,9 @@ def evaluate_access(
 
     if mode == "always":
         allowed = True
+    elif mode == "closed":
+        allowed = False
+        message = f"Week '{week_id}' sedang ditutup oleh guru."
     elif mode == "schedule":
         if state == "inside":
             allowed = True
@@ -481,6 +588,84 @@ def build_list_payload(
 
 def handle_list(now: datetime | None = None) -> dict[str, Any]:
     return build_list_payload(load_manifest(), now=now)
+
+
+def _verify_admin_password(password: str | None) -> None:
+    expected = os.environ.get("CODERO_ADMIN_PASSWORD", "").strip()
+    if not expected:
+        raise ApiError(
+            500,
+            "Server Codero belum dikonfigurasi: environment variable "
+            "CODERO_ADMIN_PASSWORD belum diisi di Vercel.",
+        )
+    provided = str(password or "")
+    if not provided or not hmac.compare_digest(
+        provided.encode("utf-8"), expected.encode("utf-8")
+    ):
+        raise ApiError(401, "Password admin salah.")
+
+
+def handle_admin_buka(
+    week_query: str,
+    password: str | None,
+    durasi: Any = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    _verify_admin_password(password)
+    now_dt = now or datetime.now(timezone.utc)
+    if now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=timezone.utc)
+
+    if durasi is not None:
+        if isinstance(durasi, bool) or not isinstance(durasi, (int, float)):
+            raise ApiError(400, "Durasi harus berupa angka menit lebih dari 0.")
+        if int(durasi) != durasi or int(durasi) <= 0:
+            raise ApiError(400, "Durasi harus berupa angka menit lebih dari 0.")
+        close_dt = now_dt + timedelta(minutes=int(durasi))
+        access: dict[str, Any] = {
+            "mode": "schedule",
+            "open_at": now_dt.isoformat(),
+            "close_at": close_dt.isoformat(),
+        }
+        detail = f"terbuka selama {int(durasi)} menit (sampai {format_wib(close_dt)})"
+    else:
+        access = {"mode": "always"}
+        detail = "terbuka"
+
+    manifest, sha = _load_manifest_for_update()
+    entry = resolve_week(manifest, week_query)
+    week_id = str(entry.get("id", week_query))
+    entry["access"] = access
+    _save_manifest_for_update(manifest, sha, f"admin: buka {week_id}")
+    return {
+        "ok": True,
+        "action": "buka",
+        "week": week_id,
+        "status": "open",
+        "access": access,
+        "message": f"Week '{week_id}' sekarang {detail}.",
+    }
+
+
+def handle_admin_tutup(
+    week_query: str,
+    password: str | None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    _verify_admin_password(password)
+    manifest, sha = _load_manifest_for_update()
+    entry = resolve_week(manifest, week_query)
+    week_id = str(entry.get("id", week_query))
+    entry["access"] = {"mode": "closed"}
+    _save_manifest_for_update(manifest, sha, f"admin: tutup {week_id}")
+    return {
+        "ok": True,
+        "action": "tutup",
+        "week": week_id,
+        "status": "locked",
+        "access": {"mode": "closed"},
+        "message": f"Week '{week_id}' sekarang ditutup.",
+    }
 
 
 def handle_ambil(

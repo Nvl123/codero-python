@@ -14,7 +14,13 @@ import traceback
 from http import HTTPStatus
 from typing import Any, Callable, Iterable
 
-from .core import ApiError, handle_ambil, handle_list
+from .core import (
+    ApiError,
+    handle_admin_buka,
+    handle_admin_tutup,
+    handle_ambil,
+    handle_list,
+)
 
 StartResponse = Callable[[str, list[tuple[str, str]]], Any]
 
@@ -72,6 +78,24 @@ def _read_json_body(environ: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ApiError(400, "Body permintaan harus berupa objek JSON.")
     return payload
+
+
+def _handle_admin_request(
+    environ: dict[str, Any], start_response: StartResponse, action: str
+) -> list[bytes]:
+    payload = _read_json_body(environ)
+    week_query = payload.get("week")
+    if not isinstance(week_query, str) or not week_query.strip():
+        raise ApiError(400, "Field 'week' wajib diisi.")
+    password = str(environ.get("HTTP_X_CODERO_ADMIN_PASSWORD", "") or "")
+
+    if action == "buka":
+        result = handle_admin_buka(
+            week_query.strip(), password, durasi=payload.get("durasi")
+        )
+    else:
+        result = handle_admin_tutup(week_query.strip(), password)
+    return _json_response(start_response, 200, result)
 
 
 def _handle_ambil_request(
@@ -142,6 +166,20 @@ def app(environ: dict[str, Any], start_response: StartResponse) -> Iterable[byte
             if method != "POST":
                 return _error_response(start_response, 405, "Gunakan metode POST untuk /api/ambil.")
             return _handle_ambil_request(environ, start_response)
+
+        if path == "/api/admin/buka":
+            if method != "POST":
+                return _error_response(
+                    start_response, 405, "Gunakan metode POST untuk /api/admin/buka."
+                )
+            return _handle_admin_request(environ, start_response, "buka")
+
+        if path == "/api/admin/tutup":
+            if method != "POST":
+                return _error_response(
+                    start_response, 405, "Gunakan metode POST untuk /api/admin/tutup."
+                )
+            return _handle_admin_request(environ, start_response, "tutup")
 
         return _error_response(start_response, 404, "Endpoint tidak ditemukan.")
     except ApiError as exc:

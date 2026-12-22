@@ -56,6 +56,7 @@ def _api_request(
     *,
     payload: dict[str, Any] | None = None,
     timeout: int = 90,
+    extra_headers: dict[str, str] | None = None,
 ) -> tuple[bytes, dict[str, str]]:
     base_url = get_api_base_url()
     url = f"{base_url}{path}"
@@ -64,6 +65,8 @@ def _api_request(
         "User-Agent": "codero-cli/1.0",
         "Cache-Control": "no-cache",
     }
+    if extra_headers:
+        headers.update(extra_headers)
     method = "GET"
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
@@ -261,6 +264,32 @@ def extract_week_from_zip_bytes(zip_bytes: bytes, target_dir: Path) -> list[str]
     if not extracted:
         raise CoderoFetchError("Arsip materi dari server kosong.")
     return sorted(extracted)
+
+
+def admin_week_action(
+    action: str,
+    week: str,
+    password: str,
+    durasi: int | None = None,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {"week": week}
+    if durasi is not None:
+        payload["durasi"] = durasi
+    body, _ = _api_request(
+        f"/api/admin/{action}",
+        payload=payload,
+        timeout=60,
+        extra_headers={"X-Codero-Admin-Password": password},
+    )
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise CoderoFetchError(
+            f"Respons server Codero untuk aksi admin tidak valid: {exc}"
+        ) from exc
+    if not isinstance(data, dict):
+        raise CoderoFetchError("Respons server Codero untuk aksi admin tidak valid.")
+    return data
 
 
 def fetch_week_remote(
