@@ -1,6 +1,6 @@
 # 🐍 Codero Python — Ambil Misi Lewat Terminal
 
-Selamat datang di kurikulum **Python Codero**! Dengan perintah **`codero`**, kamu bisa mengunduh misi mingguan langsung ke laptopmu (Windows, macOS, atau Linux) dan mengecek hasil kodemu otomatis — tanpa perlu install Git.
+Selamat datang di kurikulum **Python Codero**! Dengan perintah **`codero`**, kamu bisa mengunduh misi mingguan dan challenge langsung ke laptopmu (Windows, macOS, atau Linux) dan mengecek hasil kodemu otomatis — tanpa perlu install Git.
 
 > Materi diambil lewat **server Codero** (`https://codero-python.vercel.app`), jadi pastikan laptop terhubung internet saat menjalankan `codero list` atau `codero ambil`.
 
@@ -202,19 +202,20 @@ Setelah itu buka ulang Terminal, atau jalankan perintah `source ...` yang ditamp
 
 ---
 
-## 2. Perintah Mingguan
+## 2. Perintah Mingguan & Challenge
 
 | Perintah | Fungsi |
 | --- | --- |
-| `codero list` | Lihat daftar misi / week yang tersedia beserta status `✅ DIBUKA` / `🔒 TERKUNCI` |
+| `codero list` | Lihat daftar week & challenge yang tersedia beserta status `✅ DIBUKA` / `🔒 TERKUNCI` |
 | `codero ambil week1` | Unduh folder misi Week 1 (`petualangan_emoji`) |
+| `codero ambil duel_monster` | Unduh folder challenge Duel Monster (`duel_monster`) |
 | `codero ambil week1 --buka` | Unduh lalu langsung buka di VS Code / File Explorer (Windows) / Finder (macOS) / file manager (Linux) |
-| `codero ambil week1 --kode KODE` | Buka paksa week yang dikunci dengan kode dari guru |
-| `codero cek` | Cek progres misi yang sedang kamu kerjakan |
+| `codero ambil week1 --kode KODE` | Buka paksa week/challenge yang dikunci dengan kode dari guru |
+| `codero cek` | Cek progres misi/challenge yang sedang kamu kerjakan |
 | `codero buka` | Buka folder saat ini di VS Code / file manager |
 | `codero update` | Perbarui `codero` ke versi terbaru |
 
-> Jika week masih `🔒 TERKUNCI`, artinya week itu belum dibuka oleh guru (week baru otomatis terkunci) atau jadwalnya belum tiba. Tunggu info dari guru atau minta kode kelas. Topik week yang terkunci disembunyikan sampai dibuka.
+> Jika week/challenge masih `🔒 TERKUNCI`, artinya materi itu belum dibuka oleh guru (materi baru otomatis terkunci) atau jadwalnya belum tiba. Tunggu info dari guru atau minta kode kelas. Topik materi yang terkunci disembunyikan sampai dibuka.
 
 ### Contoh Mulai Week 1
 
@@ -225,6 +226,22 @@ codero cek
 ```
 
 Kerjakan file berurutan dari `01_misi_salam_emoji.py` sampai `05_tantangan_bonus.py`, lalu jalankan `codero cek` untuk melihat lencana yang kamu dapatkan! 🏅
+
+### Contoh Mulai Challenge Duel Monster
+
+```bash
+codero ambil duel_monster --buka
+cd duel_monster
+codero cek
+```
+
+Di challenge **Duel Monster** kamu memperbaiki 6 bug lalu melengkapi TODO permainan melawan Naga:
+
+- **Misi 1:** perbaiki 6 bug di `duel_monster_latihan.py` (jalankan game, baca pesan error, cek nomor barisnya).
+- **Misi 2:** lengkapi TODO ramuan, jurus spesial, dan pesan penutup menang/kalah.
+- File `animasi.py` jangan diubah — biarkan satu folder dengan `duel_monster_latihan.py`.
+
+Jalankan `codero cek` di folder `duel_monster` untuk mengecek kedua misi secara otomatis. ⚔️
 
 ---
 
@@ -531,5 +548,7 @@ python3 -m codero_cli cek
   ```
 - **Tidak bisa terhubung ke server / `codero list` gagal:**
   Pastikan laptop terhubung internet dan tidak ada firewall/proxy yang memblokir `https://codero-python.vercel.app`.
+- **Challenge Duel Monster masih `🔒 TERKUNCI`:**
+  Guru belum membuka challenge tersebut. Tunggu info dari guru atau minta kode kelas kalau guru memakai mode kode.
 
 </details>

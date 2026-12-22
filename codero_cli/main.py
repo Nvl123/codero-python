@@ -21,7 +21,7 @@ from .fetcher import (
     fetch_week_remote,
     get_local_repo_dir,
     load_manifest,
-    resolve_week,
+    resolve_entry,
 )
 
 
@@ -78,17 +78,8 @@ def _open_folder(folder: Path) -> None:
     print(f"📂 Lokasi folder: {target}")
 
 
-def _cmd_list(args: argparse.Namespace) -> int:
-    manifest = load_manifest(local_repo=args.lokal)
-    weeks = manifest.get("weeks") or []
-    print_logo(f"Codero Python v{__version__} — Daftar Misi")
-    print("=" * 56)
-    print(f"  🐍 {manifest.get('curriculum', 'Codero Python')} ({get_repo_slug()})")
-    print("=" * 56)
-    if not weeks:
-        print("Belum ada week yang dipublikasikan.")
-        return 0
-    for w in weeks:
+def _print_material_items(items: list[dict], empty_text: str, locked_label: str) -> None:
+    for w in items:
         wid = w.get("id", "?")
         title = w.get("title", wid)
         target = w.get("target_dir", w.get("folder", ""))
@@ -101,13 +92,33 @@ def _cmd_list(args: argparse.Namespace) -> int:
             if note:
                 print(f"  {note}")
         else:
-            badge = "  ✅ DIBUKA" if status == "open" else ""
+            badge = f"  ✅ {locked_label}" if status == "open" else ""
             print(f"\n• {wid}  →  folder: {target}{badge}")
             print(f"  {title}")
             if summary:
                 print(f"  Topik: {summary}")
+
+
+def _cmd_list(args: argparse.Namespace) -> int:
+    manifest = load_manifest(local_repo=args.lokal)
+    weeks = manifest.get("weeks") or []
+    challenges = manifest.get("challenges") or []
+    print_logo(f"Codero Python v{__version__} — Daftar Misi")
+    print("=" * 56)
+    print(f"  🐍 {manifest.get('curriculum', 'Codero Python')} ({get_repo_slug()})")
+    print("=" * 56)
+    if not weeks and not challenges:
+        print("Belum ada week atau challenge yang dipublikasikan.")
+        return 0
+    if weeks:
+        print("\n📅 MINGGUAN")
+        _print_material_items(weeks, "Belum ada week yang dipublikasikan.", "DIBUKA")
+    if challenges:
+        print("\n⚔️  CHALLENGE")
+        _print_material_items(challenges, "Belum ada challenge.", "DIBUKA")
     print("\nCara ambil misi:")
     print("  codero ambil week1")
+    print("  codero ambil duel_monster")
     print("  codero ambil week1 --buka   (langsung buka di VS Code)")
     print("  codero ambil week1 --kode KODE   (buka paksa jika punya kode dari guru)")
     return 0
@@ -117,7 +128,7 @@ def _cmd_ambil(args: argparse.Namespace) -> int:
     local_dir = get_local_repo_dir(args.lokal)
     if local_dir is not None:
         manifest = load_manifest(local_repo=local_dir)
-        entry = resolve_week(manifest, args.week)
+        kind, entry = resolve_entry(manifest, args.week)
         print(f"⏳ Mengambil {entry.get('title', entry.get('id'))}...")
         target_dir, files = fetch_week_local(
             entry,
@@ -125,6 +136,7 @@ def _cmd_ambil(args: argparse.Namespace) -> int:
             dest_name=args.ke,
             overwrite=args.ulang,
             local_repo=local_dir,
+            kind=kind,
         )
     else:
         print("⏳ Menghubungi server Codero...")
@@ -252,16 +264,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"codero {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_list = sub.add_parser("list", aliases=["daftar"], help="Lihat daftar week yang tersedia")
+    p_list = sub.add_parser(
+        "list", aliases=["daftar"], help="Lihat daftar week & challenge yang tersedia"
+    )
     p_list.add_argument("--lokal", default=None, help="Path folder repo lokal (untuk uji guru)")
     p_list.set_defaults(func=_cmd_list)
 
-    p_ambil = sub.add_parser("ambil", aliases=["get"], help="Unduh materi week ke folder saat ini")
-    p_ambil.add_argument("week", help="ID atau nomor week (contoh: week1, 1, petualangan_emoji)")
+    p_ambil = sub.add_parser(
+        "ambil", aliases=["get"], help="Unduh materi week/challenge ke folder saat ini"
+    )
+    p_ambil.add_argument(
+        "week",
+        help="ID atau nomor week/challenge (contoh: week1, 1, duel_monster)",
+    )
     p_ambil.add_argument("--ke", default=None, help="Nama folder tujuan khusus")
     p_ambil.add_argument("--ulang", action="store_true", help="Timpa folder jika sudah ada")
     p_ambil.add_argument("--buka", action="store_true", help="Langsung buka folder di VS Code / Explorer")
-    p_ambil.add_argument("--kode", default=None, help="Kode buka paksa dari guru (jika week dikunci)")
+    p_ambil.add_argument("--kode", default=None, help="Kode buka paksa dari guru (jika terkunci)")
     p_ambil.add_argument("--lokal", default=None, help="Path folder repo lokal (untuk uji guru)")
     p_ambil.set_defaults(func=_cmd_ambil)
 
@@ -274,12 +293,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_buka.set_defaults(func=_cmd_buka)
 
     p_admin = sub.add_parser(
-        "admin", help="Perintah guru: buka/tutup week dari jarak jauh (perlu password admin)"
+        "admin", help="Perintah guru: buka/tutup week atau challenge dari jarak jauh (perlu password admin)"
     )
     admin_sub = p_admin.add_subparsers(dest="admin_action", required=True)
 
-    p_admin_buka = admin_sub.add_parser("buka", aliases=["open"], help="Buka week")
-    p_admin_buka.add_argument("week", help="ID atau nomor week (contoh: week1)")
+    p_admin_buka = admin_sub.add_parser("buka", aliases=["open"], help="Buka week/challenge")
+    p_admin_buka.add_argument("week", help="ID atau nomor week/challenge (contoh: week1, duel_monster)")
     p_admin_buka.add_argument(
         "--durasi",
         type=_positive_int,
@@ -289,8 +308,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_admin_buka.set_defaults(func=_cmd_admin_buka)
 
-    p_admin_tutup = admin_sub.add_parser("tutup", aliases=["close"], help="Tutup week")
-    p_admin_tutup.add_argument("week", help="ID atau nomor week (contoh: week1)")
+    p_admin_tutup = admin_sub.add_parser("tutup", aliases=["close"], help="Tutup week/challenge")
+    p_admin_tutup.add_argument("week", help="ID atau nomor week/challenge (contoh: week1, duel_monster)")
     p_admin_tutup.set_defaults(func=_cmd_admin_tutup)
 
     p_upd = sub.add_parser("update", help="Perbarui codero-cli ke versi terbaru")

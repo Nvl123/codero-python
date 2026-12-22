@@ -263,8 +263,18 @@ def load_manifest() -> dict[str, Any]:
     return data
 
 
-def _read_week_files_local(local_dir: Path, folder_name: str) -> list[tuple[str, bytes]]:
-    src_dir = local_dir / "weeks" / folder_name
+def _material_root(kind: str) -> str:
+    return "challenges" if kind == "challenge" else "weeks"
+
+
+def _material_label(kind: str) -> str:
+    return "Challenge" if kind == "challenge" else "Week"
+
+
+def _read_week_files_local(
+    local_dir: Path, folder_name: str, kind: str = "week"
+) -> list[tuple[str, bytes]]:
+    src_dir = local_dir / _material_root(kind) / folder_name
     if not src_dir.is_dir():
         raise ApiError(404, f"Folder materi '{folder_name}' tidak ditemukan di repo lokal.")
     files: list[tuple[str, bytes]] = []
@@ -278,7 +288,7 @@ def _read_week_files_local(local_dir: Path, folder_name: str) -> list[tuple[str,
     return files
 
 
-def _read_week_files_github(folder_name: str) -> list[tuple[str, bytes]]:
+def _read_week_files_github(folder_name: str, kind: str = "week") -> list[tuple[str, bytes]]:
     api_base = _github_api_base()
     repo = urllib.parse.quote(_github_repo(), safe="/")
     branch = urllib.parse.quote(_github_branch(), safe="")
@@ -290,7 +300,7 @@ def _read_week_files_github(folder_name: str) -> list[tuple[str, bytes]]:
     if tree_data.get("truncated"):
         raise ApiError(500, "Daftar file repo private terlalu besar untuk dibaca.")
 
-    prefix = f"weeks/{folder_name}/"
+    prefix = f"{_material_root(kind)}/{folder_name}/"
     matches = [
         item
         for item in tree
@@ -299,7 +309,8 @@ def _read_week_files_github(folder_name: str) -> list[tuple[str, bytes]]:
         and str(item.get("path", "")).startswith(prefix)
     ]
     if not matches:
-        raise ApiError(404, f"Materi week '{folder_name}' tidak ditemukan di repo private.")
+        label = "Challenge" if kind == "challenge" else "Materi week"
+        raise ApiError(404, f"{label} '{folder_name}' tidak ditemukan di repo private.")
 
     files: list[tuple[str, bytes]] = []
     for item in sorted(matches, key=lambda x: str(x.get("path", ""))):
@@ -329,11 +340,11 @@ def _read_week_files_github(folder_name: str) -> list[tuple[str, bytes]]:
     return files
 
 
-def read_week_files(folder_name: str) -> list[tuple[str, bytes]]:
+def read_week_files(folder_name: str, kind: str = "week") -> list[tuple[str, bytes]]:
     local_dir = _local_weeks_dir()
     if local_dir is not None:
-        return _read_week_files_local(local_dir, folder_name)
-    return _read_week_files_github(folder_name)
+        return _read_week_files_local(local_dir, folder_name, kind)
+    return _read_week_files_github(folder_name, kind)
 
 
 def _build_zip(files: list[tuple[str, bytes]]) -> bytes:
@@ -353,16 +364,27 @@ def _norm_key(value: Any) -> str:
     return str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
 
 
-def resolve_week(manifest: dict[str, Any], query: str) -> dict[str, Any]:
-    weeks = manifest.get("weeks") or []
+def iter_material_entries(manifest: dict[str, Any]):
+    """Yield (kind, entry) untuk semua week dan challenge di manifest."""
+    for kind, key in (("week", "weeks"), ("challenge", "challenges")):
+        entries = manifest.get(key) or []
+        if not isinstance(entries, list):
+            raise ApiError(500, f"Field '{key}' di manifest harus berupa list.")
+        for entry in entries:
+            if isinstance(entry, dict):
+                yield kind, entry
+
+
+def resolve_entry(manifest: dict[str, Any], query: str) -> tuple[str, dict[str, Any]]:
     q = _norm_key(query)
     if not q:
-        raise ApiError(400, "Sebutkan nama week yang ingin diambil, contoh: codero ambil week1")
+        raise ApiError(
+            400,
+            "Sebutkan nama week atau challenge yang ingin diambil, contoh: codero ambil week1",
+        )
 
-    for entry in weeks:
-        if not isinstance(entry, dict):
-            continue
-        number = str(entry.get("number", ""))
+    for kind, entry in iter_material_entries(manifest):
+        number = str(entry.get("number") or "")
         candidates = [
             entry.get("id", ""),
             entry.get("folder", ""),
@@ -372,17 +394,23 @@ def resolve_week(manifest: dict[str, Any], query: str) -> dict[str, Any]:
             *(entry.get("aliases") or []),
         ]
         if any(_norm_key(c) == q for c in candidates if c):
-            return entry
+            return kind, entry
 
     available = ", ".join(
-        str(w.get("id", "?")) for w in weeks if isinstance(w, dict)
+        str(entry.get("id", "?")) for _, entry in iter_material_entries(manifest)
     ) or "(belum ada)"
     raise ApiError(
         404,
-        f"Week '{query}' tidak ditemukan.\n"
-        f"Daftar week yang tersedia: {available}\n"
+        f"Week atau challenge '{query}' tidak ditemukan.\n"
+        f"Daftar materi yang tersedia: {available}\n"
         "Ketik 'codero list' untuk melihat detailnya.",
     )
+
+
+def resolve_week(manifest: dict[str, Any], query: str) -> dict[str, Any]:
+    """Kompatibilitas: kembalikan entri week/challenge saja."""
+    _, entry = resolve_entry(manifest, query)
+    return entry
 
 
 def _parse_dt(value: Any, label: str) -> datetime | None:
@@ -474,8 +502,10 @@ def evaluate_access(
     entry: dict[str, Any],
     code: str | None = None,
     now: datetime | None = None,
+    kind: str = "week",
 ) -> dict[str, Any]:
     week_id = str(entry.get("id", "?"))
+    label = _material_label(kind)
     now_dt = now or datetime.now(timezone.utc)
     if now_dt.tzinfo is None:
         now_dt = now_dt.replace(tzinfo=timezone.utc)
@@ -487,7 +517,7 @@ def evaluate_access(
     if access is None:
         access = {}
     if not isinstance(access, dict):
-        raise ApiError(500, f"Konfigurasi 'access' week '{week_id}' harus berupa objek JSON.")
+        raise ApiError(500, f"Konfigurasi 'access' {label.lower()} '{week_id}' harus berupa objek JSON.")
 
     mode = _normalize_mode(access, week_id)
     open_dt = _parse_dt(access.get("open_at"), "open_at")
@@ -502,26 +532,26 @@ def evaluate_access(
     elif mode == "closed":
         allowed = False
         if implicit_closed:
-            message = f"Week '{week_id}' masih terkunci. Guru belum membukanya."
+            message = f"{label} '{week_id}' masih terkunci. Guru belum membukanya."
         else:
-            message = f"Week '{week_id}' sedang ditutup oleh guru."
+            message = f"{label} '{week_id}' sedang ditutup oleh guru."
     elif mode == "schedule":
         if state == "inside":
             allowed = True
         elif state == "before" and open_dt is not None:
-            message = f"Week '{week_id}' masih terkunci. Dibuka pada {format_wib(open_dt)}."
+            message = f"{label} '{week_id}' masih terkunci. Dibuka pada {format_wib(open_dt)}."
         elif state == "after" and close_dt is not None:
-            message = f"Week '{week_id}' sudah ditutup sejak {format_wib(close_dt)}."
+            message = f"{label} '{week_id}' sudah ditutup sejak {format_wib(close_dt)}."
         else:
             allowed = True
     elif mode == "key":
         if _verify_code(access, code, week_id):
             allowed = True
         elif code:
-            message = f"Kode untuk week '{week_id}' salah."
+            message = f"Kode untuk {label.lower()} '{week_id}' salah."
         else:
             message = (
-                f"Week '{week_id}' terkunci. Masukkan kode dari guru: "
+                f"{label} '{week_id}' terkunci. Masukkan kode dari guru: "
                 f"codero ambil {week_id} --kode KODE"
             )
     elif mode == "schedule_or_key":
@@ -530,15 +560,15 @@ def evaluate_access(
         elif code and _verify_code(access, code, week_id):
             allowed = True
         elif code:
-            message = f"Kode untuk week '{week_id}' salah."
+            message = f"Kode untuk {label.lower()} '{week_id}' salah."
         elif state == "before" and open_dt is not None:
             message = (
-                f"Week '{week_id}' masih terkunci. Dibuka pada {format_wib(open_dt)} "
+                f"{label} '{week_id}' masih terkunci. Dibuka pada {format_wib(open_dt)} "
                 "(atau buka paksa dengan --kode)."
             )
         elif state == "after" and close_dt is not None:
             message = (
-                f"Week '{week_id}' sudah ditutup sejak {format_wib(close_dt)}. "
+                f"{label} '{week_id}' sudah ditutup sejak {format_wib(close_dt)}. "
                 "Untuk membuka lagi, gunakan --kode."
             )
         else:
@@ -561,35 +591,44 @@ def evaluate_access(
 # ---------------------------------------------------------------------------
 
 
+def _build_list_item(
+    kind: str, entry: dict[str, Any], now: datetime | None
+) -> dict[str, Any]:
+    access = evaluate_access(entry, None, now, kind=kind)
+    is_open = bool(access["allowed"])
+    return {
+        "kind": kind,
+        "id": str(entry.get("id", "")),
+        "number": entry.get("number"),
+        "title": str(entry.get("title", entry.get("id", ""))),
+        "target_dir": str(
+            entry.get("target_dir", entry.get("folder", "")) or ""
+        ),
+        "summary": str(entry.get("summary", "")) if is_open else "",
+        "checker": str(entry.get("checker", "")),
+        "status": "open" if is_open else "locked",
+        "note": "" if is_open else access["message"],
+        "open_at": access["open_at_label"],
+        "close_at": access["close_at_label"],
+    }
+
+
 def build_list_payload(
     manifest: dict[str, Any], now: datetime | None = None
 ) -> dict[str, Any]:
     weeks_out: list[dict[str, Any]] = []
-    for entry in manifest.get("weeks") or []:
-        if not isinstance(entry, dict):
-            continue
-        access = evaluate_access(entry, None, now)
-        is_open = bool(access["allowed"])
-        weeks_out.append(
-            {
-                "id": str(entry.get("id", "")),
-                "number": entry.get("number"),
-                "title": str(entry.get("title", entry.get("id", ""))),
-                "target_dir": str(
-                    entry.get("target_dir", entry.get("folder", "")) or ""
-                ),
-                "summary": str(entry.get("summary", "")) if is_open else "",
-                "checker": str(entry.get("checker", "")),
-                "status": "open" if is_open else "locked",
-                "note": "" if is_open else access["message"],
-                "open_at": access["open_at_label"],
-                "close_at": access["close_at_label"],
-            }
-        )
+    challenges_out: list[dict[str, Any]] = []
+    for kind, entry in iter_material_entries(manifest):
+        item = _build_list_item(kind, entry, now)
+        if kind == "challenge":
+            challenges_out.append(item)
+        else:
+            weeks_out.append(item)
     return {
         "curriculum": manifest.get("curriculum", "Codero Python"),
         "version": manifest.get("version", 1),
         "weeks": weeks_out,
+        "challenges": challenges_out,
     }
 
 
@@ -640,17 +679,19 @@ def handle_admin_buka(
         detail = "terbuka"
 
     manifest, sha = _load_manifest_for_update()
-    entry = resolve_week(manifest, week_query)
+    kind, entry = resolve_entry(manifest, week_query)
+    label = _material_label(kind)
     week_id = str(entry.get("id", week_query))
     entry["access"] = access
     _save_manifest_for_update(manifest, sha, f"admin: buka {week_id}")
     return {
         "ok": True,
         "action": "buka",
+        "kind": kind,
         "week": week_id,
         "status": "open",
         "access": access,
-        "message": f"Week '{week_id}' sekarang {detail}.",
+        "message": f"{label} '{week_id}' sekarang {detail}.",
     }
 
 
@@ -661,17 +702,19 @@ def handle_admin_tutup(
 ) -> dict[str, Any]:
     _verify_admin_password(password)
     manifest, sha = _load_manifest_for_update()
-    entry = resolve_week(manifest, week_query)
+    kind, entry = resolve_entry(manifest, week_query)
+    label = _material_label(kind)
     week_id = str(entry.get("id", week_query))
     entry["access"] = {"mode": "closed"}
     _save_manifest_for_update(manifest, sha, f"admin: tutup {week_id}")
     return {
         "ok": True,
         "action": "tutup",
+        "kind": kind,
         "week": week_id,
         "status": "locked",
         "access": {"mode": "closed"},
-        "message": f"Week '{week_id}' sekarang ditutup.",
+        "message": f"{label} '{week_id}' sekarang ditutup.",
     }
 
 
@@ -681,18 +724,19 @@ def handle_ambil(
     now: datetime | None = None,
 ) -> tuple[bytes, dict[str, Any]]:
     manifest = load_manifest()
-    entry = resolve_week(manifest, week_query)
-    access = evaluate_access(entry, code, now=now)
+    kind, entry = resolve_entry(manifest, week_query)
+    access = evaluate_access(entry, code, now=now, kind=kind)
     if not access["allowed"]:
         raise ApiError(403, access["message"])
 
     folder_name = str(entry.get("folder", "")).strip()
     if not folder_name or "/" in folder_name or "\\" in folder_name or ".." in folder_name:
-        raise ApiError(500, f"Field 'folder' week '{entry.get('id', '?')}' tidak valid.")
+        raise ApiError(500, f"Field 'folder' {_material_label(kind).lower()} '{entry.get('id', '?')}' tidak valid.")
 
-    files = read_week_files(folder_name)
+    files = read_week_files(folder_name, kind=kind)
     zip_bytes = _build_zip(files)
     meta = {
+        "kind": kind,
         "id": str(entry.get("id", "")),
         "folder": folder_name,
         "target_dir": str(entry.get("target_dir", folder_name) or folder_name),

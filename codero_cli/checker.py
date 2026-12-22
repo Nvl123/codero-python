@@ -6,8 +6,10 @@ import ast
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -329,6 +331,623 @@ def _check_misi_5_bonus(folder: Path) -> MissionResult:
     )
 
 
+# ---------------------------------------------------------------------------
+# Challenge: Duel Monster
+# ---------------------------------------------------------------------------
+
+_DUEL_SCRIPT = "duel_monster_latihan.py"
+_DUEL_ANIMASI = "animasi.py"
+
+_DUEL_STUB_ANIMASI = '''"""Stub animasi cepat untuk auto-checker Duel Monster."""
+calls = []
+
+
+def _record(name):
+    def _fn(*args, **kwargs):
+        calls.append([name, list(args)])
+    return _fn
+
+
+gambar = _record("gambar")
+serang = _record("serang")
+bertahan = _record("bertahan")
+ramuan = _record("ramuan")
+jurus = _record("jurus")
+naga_serang = _record("naga_serang")
+akhir = _record("akhir")
+'''
+
+_DUEL_RUNNER = r'''import builtins
+import io
+import json
+import random
+import sys
+from contextlib import redirect_stdout
+
+script_path = sys.argv[1]
+scenario_path = sys.argv[2]
+result_path = sys.argv[3]
+
+with open(scenario_path, "r", encoding="utf-8") as fh:
+    scenario = json.load(fh)
+
+class StopSimulation(BaseException):
+    pass
+
+_orig_input = builtins.input
+_inputs = iter(scenario.get("inputs") or [])
+
+def fake_input(prompt=""):
+    if prompt:
+        print(prompt, end="")
+    try:
+        return next(_inputs)
+    except StopIteration:
+        raise StopSimulation()
+
+_rolls = list(scenario.get("rolls") or [])
+_default_roll = scenario.get("default_roll", 0)
+
+def fake_randint(a, b):
+    if _rolls:
+        return _rolls.pop(0)
+    return _default_roll
+
+random.randint = fake_randint
+
+captured = io.StringIO()
+status = "ok"
+exc_type = ""
+exc_msg = ""
+ns = {"__name__": "__main__", "__file__": script_path}
+
+try:
+    with open(script_path, "r", encoding="utf-8") as fh:
+        source = fh.read()
+    code = compile(source, script_path, "exec")
+    builtins.input = fake_input
+    with redirect_stdout(captured):
+        exec(code, ns)
+except StopSimulation:
+    status = "input_exhausted"
+except BaseException as exc:
+    status = "error"
+    exc_type = type(exc).__name__
+    exc_msg = str(exc)
+finally:
+    builtins.input = _orig_input
+
+anim_mod = sys.modules.get("animasi")
+anim_calls = getattr(anim_mod, "calls", []) if anim_mod is not None else []
+
+globals_out = {}
+for key in ("nama", "hp_pahlawan", "hp_monster", "ramuan", "energi"):
+    if key in ns:
+        value = ns[key]
+        if isinstance(value, (int, float, str, bool)) or value is None:
+            globals_out[key] = value
+        else:
+            globals_out[key] = repr(value)
+
+result = {
+    "status": status,
+    "exc_type": exc_type,
+    "exc_msg": exc_msg,
+    "stdout": captured.getvalue(),
+    "calls": anim_calls,
+    "globals": globals_out,
+}
+with open(result_path, "w", encoding="utf-8") as fh:
+    json.dump(result, fh, ensure_ascii=False)
+'''
+
+_DUEL_HP_RE = re.compile(r"HP (?!Naga:)[^\n:]+:\s*(-?\d+)")
+
+
+def _duel_hp_values(stdout: str) -> list[int]:
+    return [int(value) for value in _DUEL_HP_RE.findall(stdout)]
+
+
+def _duel_call_count(calls: list, name: str) -> int:
+    return sum(1 for call in calls if isinstance(call, list) and call and call[0] == name)
+
+
+def _duel_akhir_calls(calls: list) -> list:
+    args: list = []
+    for call in calls:
+        if isinstance(call, list) and len(call) >= 2 and call[0] == "akhir":
+            call_args = call[1] if isinstance(call[1], list) else []
+            args.append(call_args[0] if call_args else None)
+    return args
+
+
+def _run_duel_scenario(folder: Path, scenario: dict, timeout: int = 8) -> dict:
+    with tempfile.TemporaryDirectory(prefix="codero-duel-") as tmp_name:
+        tmp = Path(tmp_name)
+        for item in folder.glob("*.py"):
+            if item.is_file() and item.name not in {_DUEL_SCRIPT, _DUEL_ANIMASI}:
+                try:
+                    (tmp / item.name).write_bytes(item.read_bytes())
+                except OSError:
+                    pass
+        try:
+            (tmp / _DUEL_SCRIPT).write_bytes((folder / _DUEL_SCRIPT).read_bytes())
+        except OSError as exc:
+            return {
+                "status": "error",
+                "exc_type": "FileError",
+                "exc_msg": f"Tidak bisa membaca {_DUEL_SCRIPT}: {exc}",
+                "stdout": "",
+                "calls": [],
+                "globals": {},
+            }
+        (tmp / _DUEL_ANIMASI).write_text(_DUEL_STUB_ANIMASI, encoding="utf-8")
+        runner = tmp / "_duel_runner.py"
+        runner.write_text(_DUEL_RUNNER, encoding="utf-8")
+        scenario_path = tmp / "_scenario.json"
+        scenario_path.write_text(json.dumps(scenario), encoding="utf-8")
+        result_path = tmp / "_result.json"
+
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+        try:
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(runner),
+                    str(tmp / _DUEL_SCRIPT),
+                    str(scenario_path),
+                    str(result_path),
+                ],
+                cwd=str(tmp),
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            return {
+                "status": "timeout",
+                "exc_type": "",
+                "exc_msg": "Program berjalan terlalu lama (mungkin ada loop yang tidak berhenti).",
+                "stdout": "",
+                "calls": [],
+                "globals": {},
+            }
+        except Exception as exc:
+            return {
+                "status": "error",
+                "exc_type": type(exc).__name__,
+                "exc_msg": f"Gagal menjalankan program: {exc}",
+                "stdout": "",
+                "calls": [],
+                "globals": {},
+            }
+
+        if not result_path.is_file():
+            detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+            last = detail[-1] if detail else f"exit code {proc.returncode}"
+            return {
+                "status": "error",
+                "exc_type": "RunnerError",
+                "exc_msg": f"Program tidak bisa dijalankan: {last}",
+                "stdout": "",
+                "calls": [],
+                "globals": {},
+            }
+        try:
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return {
+                "status": "error",
+                "exc_type": "ResultError",
+                "exc_msg": f"Gagal membaca hasil simulasi: {exc}",
+                "stdout": "",
+                "calls": [],
+                "globals": {},
+            }
+        if not isinstance(result, dict):
+            return {
+                "status": "error",
+                "exc_type": "ResultError",
+                "exc_msg": "Hasil simulasi tidak valid.",
+                "stdout": "",
+                "calls": [],
+                "globals": {},
+            }
+        return result
+
+
+def _duel_runtime_hint(result: dict) -> str:
+    exc_type = str(result.get("exc_type", ""))
+    exc_msg = str(result.get("exc_msg", ""))
+    low = exc_msg.lower()
+    if exc_type == "TypeError" and "concatenate" in low:
+        return (
+            "Teks tidak bisa digabung langsung dengan angka. "
+            "Cek baris print HP pahlawan dan ubah angkanya dengan str(hp_pahlawan)."
+        )
+    if exc_type == "NameError" and "damage_monter" in exc_msg:
+        return (
+            "Ada nama variabel yang salah ketik: damage_monter. "
+            "Samakan dengan variabel yang dibuat di atasnya, yaitu damage_monster."
+        )
+    if result.get("status") == "timeout":
+        return exc_msg or "Program berjalan terlalu lama (mungkin ada loop yang tidak berhenti)."
+    detail = f"{exc_type}: {exc_msg}".strip(": ")
+    return f"Program error saat dijalankan ({detail}). Baca pesan error dan perbaiki dulu."
+
+
+def _check_duel_misi_1(folder: Path) -> MissionResult:
+    fname = _DUEL_SCRIPT
+    title = "Misi 1: Perbaiki 6 Bug"
+    path = folder / fname
+    if not path.is_file():
+        return MissionResult(fname, title, False, hint=f"File {fname} tidak ditemukan.")
+    if not (folder / _DUEL_ANIMASI).is_file():
+        return MissionResult(
+            fname, title, False,
+            hint=f"File {_DUEL_ANIMASI} tidak ditemukan. Pastikan file animasi ada satu folder dengan game.",
+        )
+
+    tree, _, err = _parse_ast(path)
+    if tree is None:
+        low_err = err.lower()
+        if "expected ':'" in low_err:
+            hint = (
+                err + "\n   💡 Periksa baris yang disebut: sepertinya ada tanda ':' "
+                "yang kurang di akhir baris if/elif/else/while."
+            )
+        elif "unexpected indent" in low_err or "unindent" in low_err:
+            hint = (
+                err + "\n   💡 Periksa jorokan (spasi) baris tersebut. "
+                "Sejajarkan dengan baris di atasnya."
+            )
+        else:
+            hint = err
+        return MissionResult(fname, title, False, hint=hint)
+
+    scenario = {
+        "inputs": ["Budi", "1", "1", "1", "1", "1"],
+        "rolls": [20, 0, 20, 0, 20, 0, 20, 0, 20, 0],
+        "default_roll": 0,
+    }
+    result = _run_duel_scenario(folder, scenario)
+    status = result.get("status")
+    globals_out = result.get("globals") or {}
+    stdout = str(result.get("stdout", ""))
+
+    if status == "error":
+        return MissionResult(fname, title, False, hint=_duel_runtime_hint(result))
+
+    hp_monster = globals_out.get("hp_monster")
+    hp_pahlawan = globals_out.get("hp_pahlawan")
+    naga_values = [
+        int(value)
+        for value in re.findall(r"HP Naga:\s*(-?\d+)", stdout)
+    ]
+
+    if isinstance(hp_monster, (int, float)) and hp_monster > 100:
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "HP Naga malah bertambah saat diserang! "
+                "Cek baris hp_monster = hp_monster + serangan, ganti tanda + menjadi -."
+            ),
+            output_preview=_preview(stdout),
+        )
+
+    if status == "input_exhausted":
+        if (
+            isinstance(hp_monster, (int, float))
+            and hp_monster <= 0
+        ):
+            return MissionResult(
+                fname, title, False,
+                hint=(
+                    "Game tidak berhenti walau HP Naga sudah 0 atau minus. "
+                    "Loop while masih memakai 'or'; ganti menjadi 'and'."
+                ),
+                output_preview=_preview(stdout),
+            )
+        if naga_values and any(
+            naga_values[i] > naga_values[i - 1] for i in range(1, len(naga_values))
+        ):
+            return MissionResult(
+                fname, title, False,
+                hint=(
+                    "HP Naga malah bertambah saat diserang! "
+                    "Cek baris hp_monster = hp_monster + serangan, ganti tanda + menjadi -."
+                ),
+                output_preview=_preview(stdout),
+            )
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "Permainan tidak berhenti saat seharusnya selesai. "
+                "Cek kondisi while: HP pahlawan > 0 and HP monster > 0."
+            ),
+            output_preview=_preview(stdout),
+        )
+
+    if status != "ok":
+        return MissionResult(fname, title, False, hint=_duel_runtime_hint(result))
+
+    if not isinstance(hp_monster, (int, float)) or hp_monster > 0:
+        if naga_values and any(
+            naga_values[i] > naga_values[i - 1] for i in range(1, len(naga_values))
+        ):
+            hint = (
+                "HP Naga malah bertambah saat diserang! "
+                "Cek baris hp_monster = hp_monster + serangan, ganti + menjadi -."
+            )
+        else:
+            hint = (
+                "Naga belum kalah setelah 5 serangan. "
+                "Pastikan serangan mengurangi HP Naga (hp_monster - serangan)."
+            )
+        return MissionResult(fname, title, False, hint=hint, output_preview=_preview(stdout))
+
+    if not isinstance(hp_pahlawan, (int, float)) or hp_pahlawan <= 0:
+        return MissionResult(
+            fname, title, False,
+            hint="Pahlawan seharusnya masih hidup di akhir simulasi. Periksa lagi perubahan HP.",
+            output_preview=_preview(stdout),
+        )
+
+    return MissionResult(
+        fname, title, True,
+        badge="🏅 6 Bug Berhasil Diperbaiki!",
+        output_preview=_preview(stdout),
+    )
+
+
+def _duel_error_guard(result: dict) -> str | None:
+    status = result.get("status")
+    if status == "error":
+        return _duel_runtime_hint(result)
+    if status == "timeout":
+        return _duel_runtime_hint(result)
+    return None
+
+
+def _check_duel_misi_2(folder: Path) -> MissionResult:
+    fname = _DUEL_SCRIPT
+    title = "Misi 2: Lengkapi TODO"
+    path = folder / fname
+    if not path.is_file():
+        return MissionResult(fname, title, False, hint=f"File {fname} tidak ditemukan.")
+
+    tree, _, err = _parse_ast(path)
+    if tree is None:
+        return MissionResult(
+            fname, title, False,
+            hint="Perbaiki dulu error sintaks di Misi 1, lalu jalankan 'codero cek' lagi.",
+        )
+
+    # TODO 1: ramuan
+    ramuan_scenario = {
+        "inputs": ["Budi", "1", "1", "3", "3", "3", "3"],
+        "rolls": [20, 18, 20, 18, 0, 0, 0, 18],
+        "default_roll": 0,
+    }
+    ramuan_result = _run_duel_scenario(folder, ramuan_scenario)
+    guard = _duel_error_guard(ramuan_result)
+    if guard:
+        return MissionResult(fname, title, False, hint=guard)
+
+    ramuan_stdout = str(ramuan_result.get("stdout", ""))
+    ramuan_globals = ramuan_result.get("globals") or {}
+    ramuan_calls = ramuan_result.get("calls") or []
+    hp_values = _duel_hp_values(ramuan_stdout)
+    ramuan_left = ramuan_globals.get("ramuan")
+
+    if any(value > 100 for value in hp_values) or (
+        isinstance(ramuan_globals.get("hp_pahlawan"), (int, float))
+        and ramuan_globals["hp_pahlawan"] > 100
+    ):
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "HP pahlawan tidak boleh lebih dari 100. "
+                "Batasi penambahan ramuan dengan min(hp_pahlawan + 25, 100)."
+            ),
+            output_preview=_preview(ramuan_stdout),
+        )
+    if 89 not in hp_values:
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "TODO 1 (Ramuan): saat ramuan dipakai, HP pahlawan harus bertambah 25 "
+                "(dan ramuan berkurang 1). Cek cabang pilihan \"3\"."
+            ),
+            output_preview=_preview(ramuan_stdout),
+        )
+    if ramuan_left != 0:
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "TODO 1 (Ramuan): setiap kali diminum, ramuan harus berkurang 1. "
+                "Awalnya 3, setelah dipakai 3 kali harusnya habis (0)."
+            ),
+            output_preview=_preview(ramuan_stdout),
+        )
+    if _duel_call_count(ramuan_calls, "ramuan") < 3:
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "TODO 1 (Ramuan): panggil animasi.ramuan(...) saat ramuan berhasil diminum."
+            ),
+            output_preview=_preview(ramuan_stdout),
+        )
+    if not hp_values or hp_values[-1] != 100:
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "TODO 1 (Ramuan): kalau ramuan sudah habis, beri pesan lalu tulis "
+                "continue agar Naga tidak menyerang."
+            ),
+            output_preview=_preview(ramuan_stdout),
+        )
+
+    # TODO 2: jurus spesial
+    jurus_scenario = {
+        "inputs": ["Budi", "2", "2", "4", "4"],
+        "rolls": [0, 0, 0, 18],
+        "default_roll": 0,
+    }
+    jurus_result = _run_duel_scenario(folder, jurus_scenario)
+    guard = _duel_error_guard(jurus_result)
+    if guard:
+        return MissionResult(fname, title, False, hint=guard)
+
+    jurus_stdout = str(jurus_result.get("stdout", ""))
+    jurus_globals = jurus_result.get("globals") or {}
+    jurus_calls = jurus_result.get("calls") or []
+    energi_left = jurus_globals.get("energi")
+    hp_monster_left = jurus_globals.get("hp_monster")
+    hp_pahlawan_left = jurus_globals.get("hp_pahlawan")
+
+    if hp_monster_left == 65 and energi_left == 0 and hp_pahlawan_left == 82:
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "TODO 2 (Jurus Spesial): kalau energi kurang dari 2, beri pesan lalu "
+                "tulis continue agar Naga tidak menyerang."
+            ),
+            output_preview=_preview(jurus_stdout),
+        )
+    if not (isinstance(hp_monster_left, (int, float)) and hp_monster_left == 65):
+        if hp_monster_left == 30 and energi_left == 2:
+            hint = (
+                "TODO 2 (Jurus Spesial): setelah dipakai, energi harus berkurang 2. "
+                "Pastikan baris energi = energi - 2 ada di dalam cabang energi >= 2."
+            )
+        else:
+            hint = (
+                "TODO 2 (Jurus Spesial): butuh minimal 2 energi (energi >= 2), "
+                "kurangi energi 2, lalu kurangi HP Naga 35. "
+                "Kalau energi kurang, beri pesan lalu tulis continue."
+            )
+        return MissionResult(
+            fname, title, False,
+            hint=hint,
+            output_preview=_preview(jurus_stdout),
+        )
+    if energi_left != 0:
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "TODO 2 (Jurus Spesial): kurangi energi sebanyak 2 setiap kali jurus dipakai "
+                "(energi = energi - 2)."
+            ),
+            output_preview=_preview(jurus_stdout),
+        )
+    if hp_pahlawan_left != 100:
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "TODO 2 (Jurus Spesial): kalau energi kurang dari 2, beri pesan lalu "
+                "tulis continue agar Naga tidak menyerang."
+            ),
+            output_preview=_preview(jurus_stdout),
+        )
+    if _duel_call_count(jurus_calls, "jurus") < 1:
+        return MissionResult(
+            fname, title, False,
+            hint="TODO 2 (Jurus Spesial): panggil animasi.jurus(...) saat jurus berhasil.",
+            output_preview=_preview(jurus_stdout),
+        )
+
+    # TODO 3: pesan menang/kalah + animasi akhir
+    win_scenario = {
+        "inputs": ["Budi"] + ["1"] * 6,
+        "default_roll": 18,
+    }
+    win_result = _run_duel_scenario(folder, win_scenario)
+    guard = _duel_error_guard(win_result)
+    if guard:
+        return MissionResult(fname, title, False, hint=guard)
+    win_stdout = str(win_result.get("stdout", ""))
+    win_calls = win_result.get("calls") or []
+    if win_result.get("status") != "ok":
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "Permainan tidak berhenti setelah Naga kalah. "
+                "Periksa kembali kondisi while (gunakan 'and')."
+            ),
+            output_preview=_preview(win_stdout),
+        )
+    if "menang" not in win_stdout.lower():
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "TODO 3: saat HP pahlawan masih ada (menang), tampilkan pesan yang memuat "
+                "kata MENANG. Contoh: print(\"MENANG! \" + nama + \" berhasil mengalahkan Naga!\")"
+            ),
+            output_preview=_preview(win_stdout),
+        )
+    win_akhir = _duel_akhir_calls(win_calls)
+    if not any(arg is True or arg == 1 for arg in win_akhir if isinstance(arg, (bool, int))):
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "TODO 3: saat menang, panggil animasi.akhir(True) "
+                "lalu tampilkan pesan MENANG."
+            ),
+            output_preview=_preview(win_stdout),
+        )
+
+    lose_scenario = {
+        "inputs": ["Budi"] + ["2"] * 12,
+        "default_roll": 18,
+    }
+    lose_result = _run_duel_scenario(folder, lose_scenario)
+    guard = _duel_error_guard(lose_result)
+    if guard:
+        return MissionResult(fname, title, False, hint=guard)
+    lose_stdout = str(lose_result.get("stdout", ""))
+    lose_calls = lose_result.get("calls") or []
+    if lose_result.get("status") != "ok":
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "Permainan tidak berhenti setelah HP pahlawan habis. "
+                "Periksa kembali kondisi while (gunakan 'and')."
+            ),
+            output_preview=_preview(lose_stdout),
+        )
+    if "kalah" not in lose_stdout.lower():
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "TODO 3: saat HP pahlawan habis (kalah), tampilkan pesan yang memuat "
+                "kata KALAH. Contoh: print(\"KALAH... Naga terlalu kuat. Coba lagi!\")"
+            ),
+            output_preview=_preview(lose_stdout),
+        )
+    lose_akhir = _duel_akhir_calls(lose_calls)
+    if not any(arg is False or arg == 0 for arg in lose_akhir if isinstance(arg, (bool, int))):
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "TODO 3: saat kalah, panggil animasi.akhir(False) "
+                "lalu tampilkan pesan KALAH."
+            ),
+            output_preview=_preview(lose_stdout),
+        )
+
+    return MissionResult(
+        fname, title, True,
+        badge="🐉 Duel Monster Ditaklukkan!",
+        output_preview=_preview(win_stdout),
+    )
+
+
 CHECKER_SUITES: dict[str, list[Callable[[Path], MissionResult]]] = {
     "week1_emoji": [
         _check_misi_1,
@@ -336,6 +955,10 @@ CHECKER_SUITES: dict[str, list[Callable[[Path], MissionResult]]] = {
         _check_misi_3,
         _check_misi_4,
         _check_misi_5_bonus,
+    ],
+    "duel_monster": [
+        _check_duel_misi_1,
+        _check_duel_misi_2,
     ],
 }
 
@@ -352,6 +975,8 @@ def detect_checker_id(folder: Path) -> str:
             pass
     if (folder / "01_misi_salam_emoji.py").is_file():
         return "week1_emoji"
+    if (folder / _DUEL_SCRIPT).is_file():
+        return "duel_monster"
     return "generic_syntax"
 
 

@@ -127,15 +127,28 @@ def _norm_key(value: str) -> str:
     return str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
 
 
-def resolve_week(manifest: dict[str, Any], query: str) -> dict[str, Any]:
-    weeks = manifest.get("weeks") or []
+def _material_root(kind: str) -> str:
+    return "challenges" if kind == "challenge" else "weeks"
+
+
+def iter_material_entries(manifest: dict[str, Any]):
+    for kind, key in (("week", "weeks"), ("challenge", "challenges")):
+        entries = manifest.get(key) or []
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if isinstance(entry, dict):
+                yield kind, entry
+
+
+def resolve_entry(manifest: dict[str, Any], query: str) -> tuple[str, dict[str, Any]]:
     q = _norm_key(query)
     if not q:
-        raise CoderoFetchError("Sebutkan nama week yang ingin diambil, contoh: codero ambil week1")
+        raise CoderoFetchError(
+            "Sebutkan nama week atau challenge yang ingin diambil, contoh: codero ambil week1"
+        )
 
-    for entry in weeks:
-        if not isinstance(entry, dict):
-            continue
+    for kind, entry in iter_material_entries(manifest):
         number = str(entry.get("number", ""))
         candidates = [
             entry.get("id", ""),
@@ -146,20 +159,27 @@ def resolve_week(manifest: dict[str, Any], query: str) -> dict[str, Any]:
             *(entry.get("aliases") or []),
         ]
         if any(_norm_key(c) == q for c in candidates if c):
-            return entry
+            return kind, entry
 
     available = ", ".join(
-        str(w.get("id", "?")) for w in weeks if isinstance(w, dict)
+        str(entry.get("id", "?")) for _, entry in iter_material_entries(manifest)
     ) or "(belum ada)"
     raise CoderoFetchError(
-        f"Week '{query}' belum tersedia.\n"
-        f"Daftar week yang tersedia: {available}\n"
+        f"Week atau challenge '{query}' belum tersedia.\n"
+        f"Daftar materi yang tersedia: {available}\n"
         "Ketik 'codero list' untuk melihat detailnya."
     )
 
 
+def resolve_week(manifest: dict[str, Any], query: str) -> dict[str, Any]:
+    """Kompatibilitas: kembalikan entri week/challenge saja."""
+    _, entry = resolve_entry(manifest, query)
+    return entry
+
+
 def _write_marker(target_dir: Path, week_entry: dict[str, Any]) -> None:
     marker = {
+        "kind": week_entry.get("kind", "week"),
         "week_id": week_entry.get("id", ""),
         "folder": week_entry.get("folder", ""),
         "target_dir": week_entry.get("target_dir", target_dir.name),
@@ -199,6 +219,7 @@ def fetch_week_local(
     dest_name: str | None = None,
     overwrite: bool = False,
     local_repo: str | Path | None = None,
+    kind: str = "week",
 ) -> tuple[Path, list[str]]:
     parent = (dest_parent or Path.cwd()).resolve()
     folder_name = str(week_entry.get("folder", "")).strip()
@@ -212,7 +233,7 @@ def fetch_week_local(
     target_dir = _prepare_target_dir(parent, chosen_name, overwrite=overwrite)
 
     try:
-        src_dir = (local_dir / "weeks" / folder_name).resolve()
+        src_dir = (local_dir / _material_root(kind) / folder_name).resolve()
         if not src_dir.is_dir():
             raise CoderoFetchError(f"Folder sumber lokal tidak ditemukan: {src_dir}")
         extracted: list[str] = []
@@ -228,7 +249,7 @@ def fetch_week_local(
             extracted.append(rel.as_posix())
         if not extracted:
             raise CoderoFetchError(f"Folder lokal '{src_dir}' kosong.")
-        _write_marker(target_dir, week_entry)
+        _write_marker(target_dir, {**week_entry, "kind": kind})
         return target_dir, extracted
     except Exception:
         if target_dir.exists() and not any(target_dir.iterdir()):

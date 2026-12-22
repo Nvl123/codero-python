@@ -2,8 +2,8 @@
 
 Menangani:
 - GET  /              -> info health sederhana
-- GET  /api/list      -> daftar week + status kunci
-- POST /api/ambil     -> kirim ZIP materi week bila akses lolos
+- GET  /api/list      -> daftar week + challenge beserta status kunci
+- POST /api/ambil     -> kirim ZIP materi week/challenge bila akses lolos
 """
 
 from __future__ import annotations
