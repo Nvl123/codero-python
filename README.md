@@ -38,8 +38,18 @@ py -m codero_cli --version
 
 ### macOS (Terminal)
 
+Shell default macOS adalah **zsh** (`~/.zshrc`).
+
 ```bash
 python3 -m pip install --user https://github.com/Nvl123/codero-python/archive/refs/heads/main.zip
+```
+
+Jika muncul `zsh: command not found: codero` setelah install, tambahkan folder script Python user ke `PATH` (langkah lengkap ada di bagian troubleshooting macOS di bawah):
+
+```bash
+SCRIPT_DIR="$(python3 -m site --user-base)/bin"
+echo "export PATH=\"$SCRIPT_DIR:\$PATH\"" >> ~/.zshrc
+source ~/.zshrc
 codero --version
 ```
 
@@ -55,17 +65,21 @@ codero --version
 
 ### Linux (Terminal)
 
+Shell default di banyak distro adalah **bash** (`~/.bashrc`), tetapi bisa juga zsh atau fish — cek dengan `echo $SHELL`.
+
 ```bash
 python3 -m pip install --user https://github.com/Nvl123/codero-python/archive/refs/heads/main.zip
-codero --version
 ```
 
-- Jika muncul `codero: command not found` setelah install, tambahkan folder script user ke `PATH`:
+- Jika muncul `codero: command not found` setelah install, tambahkan folder script user ke `PATH` sesuai shell (langkah lengkap ada di bagian troubleshooting Linux di bawah):
   ```bash
-  echo 'export PATH="$(python3 -m site --user-base)/bin:$PATH"' >> ~/.bashrc
+  # bash (default Ubuntu/Debian/Fedora)
+  SCRIPT_DIR="$(python3 -m site --user-base)/bin"
+  echo "export PATH=\"$SCRIPT_DIR:\$PATH\"" >> ~/.bashrc
   source ~/.bashrc
+  codero --version
   ```
-  (Kalau memakai zsh, ganti `~/.bashrc` dengan `~/.zshrc`.)
+  Untuk zsh gunakan `~/.zshrc`; untuk fish gunakan `fish_add_path (python3 -m site --user-base)/bin`.
 - Jika muncul error `externally-managed-environment` atau `externally managed`, gunakan virtual environment:
   ```bash
   python3 -m venv ~/.codero-venv
@@ -242,41 +256,137 @@ codero list
 
 </details>
 
-### macOS / Linux: `codero: command not found`
+### macOS: `zsh: command not found: codero`
 
-1. **Solusi cepat:** jalankan lewat modul Python:
+**Solusi cepat (langsung jalan):** panggil lewat modul Python:
+
+```bash
+python3 -m codero_cli list
+python3 -m codero_cli ambil week1 --buka
+python3 -m codero_cli cek
+```
+
+**Solusi permanen (cukup sekali):**
+
+1. Cek shell yang dipakai:
    ```bash
-   python3 -m codero_cli list
-   python3 -m codero_cli ambil week1 --buka
-   python3 -m codero_cli cek
+   echo $SHELL
    ```
-2. **Solusi permanen:** tambahkan folder script ke `PATH`.
-   - Jika install memakai `pip install --user`, folder script ada di `$(python3 -m site --user-base)/bin`:
-     ```bash
-     echo 'export PATH="$(python3 -m site --user-base)/bin:$PATH"' >> ~/.bashrc
-     source ~/.bashrc
-     ```
-     Untuk macOS dengan zsh atau Linux dengan zsh, ganti `~/.bashrc` menjadi `~/.zshrc`.
-   - Jika install memakai virtual environment `~/.codero-venv`:
-     ```bash
-     echo 'export PATH="$HOME/.codero-venv/bin:$PATH"' >> ~/.bashrc
-     source ~/.bashrc
-     ```
-3. Setelah itu tutup dan buka ulang terminal, lalu cek:
+   - `/bin/zsh` → file konfigurasi `~/.zshrc` (default macOS).
+   - `/bin/bash` → file konfigurasi `~/.bash_profile` (atau `~/.bashrc`).
+   - `/opt/homebrew/bin/fish` atau `/usr/local/bin/fish` → fish.
+
+2. Cari lokasi folder script Python:
    ```bash
+   python3 -m site --user-base
+   ```
+   Folder `codero` ada di `<hasil>/bin`. Contoh: `/Users/NAMA/Library/Python/3.13/bin`.
+
+3. Tambahkan folder tersebut ke `PATH` sesuai shell:
+
+   **zsh (default macOS):**
+   ```bash
+   SCRIPT_DIR="$(python3 -m site --user-base)/bin"
+   echo "export PATH=\"$SCRIPT_DIR:\$PATH\"" >> ~/.zshrc
+   source ~/.zshrc
+   ```
+
+   **bash:**
+   ```bash
+   SCRIPT_DIR="$(python3 -m site --user-base)/bin"
+   echo "export PATH=\"$SCRIPT_DIR:\$PATH\"" >> ~/.bash_profile
+   source ~/.bash_profile
+   ```
+
+   **fish:**
+   ```fish
+   fish_add_path (python3 -m site --user-base)/bin
+   ```
+
+   **Jika install memakai virtual environment `~/.codero-venv`:**
+   ```bash
+   echo 'export PATH="$HOME/.codero-venv/bin:$PATH"' >> ~/.zshrc   # zsh
+   # atau >> ~/.bash_profile untuk bash
+   source ~/.zshrc
+   ```
+
+4. Verifikasi:
+   ```bash
+   which codero
    codero --version
    ```
+   Jika masih belum ketemu: tutup lalu buka ulang Terminal, cek `echo $PATH` sudah memuat folder tadi, dan pastikan baris `export PATH=...` ada di `~/.zshrc` (atau `~/.bash_profile`).
 
-**Catatan macOS / Linux lainnya:**
+### Linux: `bash: codero: command not found`
 
-- **Error `externally-managed-environment` / `externally managed`:**
-  Ini proteksi `pip` dari Python sistem/Homebrew. Jangan pakai `sudo pip`. Gunakan virtual environment seperti di bagian instalasi macOS/Linux di atas.
+**Solusi cepat (langsung jalan):**
+
+```bash
+python3 -m codero_cli list
+python3 -m codero_cli ambil week1 --buka
+python3 -m codero_cli cek
+```
+
+**Solusi permanen (cukup sekali):**
+
+1. Cek shell yang dipakai:
+   ```bash
+   echo $SHELL
+   ```
+   - `/bin/bash` → `~/.bashrc` (default Ubuntu/Debian/Fedora).
+   - `/bin/zsh` → `~/.zshrc`.
+   - fish → `fish_add_path`.
+
+2. Cari lokasi folder script Python:
+   ```bash
+   python3 -m site --user-base
+   ```
+   Biasanya hasilnya `~/.local`, sehingga script `codero` ada di `~/.local/bin/codero`.
+
+3. Tambahkan folder tersebut ke `PATH` sesuai shell:
+
+   **bash (default sebagian besar distro Linux):**
+   ```bash
+   SCRIPT_DIR="$(python3 -m site --user-base)/bin"
+   echo "export PATH=\"$SCRIPT_DIR:\$PATH\"" >> ~/.bashrc
+   source ~/.bashrc
+   ```
+
+   **zsh:**
+   ```bash
+   SCRIPT_DIR="$(python3 -m site --user-base)/bin"
+   echo "export PATH=\"$SCRIPT_DIR:\$PATH\"" >> ~/.zshrc
+   source ~/.zshrc
+   ```
+
+   **fish:**
+   ```fish
+   fish_add_path (python3 -m site --user-base)/bin
+   ```
+
+   **Jika install memakai virtual environment `~/.codero-venv`:**
+   ```bash
+   echo 'export PATH="$HOME/.codero-venv/bin:$PATH"' >> ~/.bashrc   # bash
+   # atau >> ~/.zshrc untuk zsh
+   source ~/.bashrc
+   ```
+
+4. Verifikasi:
+   ```bash
+   command -v codero
+   codero --version
+   ```
+   Jika masih belum ketemu: tutup lalu buka ulang terminal (atau logout/login), cek `echo $PATH`, dan pastikan baris `export PATH=...` sudah tersimpan di file konfigurasi shell yang benar.
+
+**Catatan penting macOS / Linux:**
+
+- **Jangan pakai `sudo pip`.** Jika muncul error `externally-managed-environment` / `externally managed`, itu proteksi `pip` dari Python sistem/Homebrew. Gunakan virtual environment seperti di bagian instalasi macOS/Linux di atas, lalu tambahkan `~/.codero-venv/bin` ke `PATH` shell kamu.
 - **`python3` belum ada:**
-  - macOS: `xcode-select --install` atau install dari [python.org/downloads](https://www.python.org/downloads/) / `brew install python`.
+  - macOS: `xcode-select --install`, install dari [python.org/downloads](https://www.python.org/downloads/), atau `brew install python`.
   - Ubuntu/Debian: `sudo apt update && sudo apt install python3 python3-pip python3-venv`.
   - Fedora: `sudo dnf install python3 python3-pip`.
 - **Perintah `--buka` tidak membuka VS Code:**
-  Pastikan perintah `code` tersedia di terminal (di VS Code: **Ctrl/Cmd + Shift + P** → cari *Shell Command: Install 'code' command in PATH*). Kalau `code` tidak ada, `codero` akan membuka folder lewat Finder (macOS) / file manager (Linux), atau menampilkan path foldernya.
+  Pastikan perintah `code` tersedia di terminal (di VS Code: **Cmd/Ctrl + Shift + P** → cari *Shell Command: Install 'code' command in PATH*). Kalau `code` tidak ada, `codero` akan membuka folder lewat Finder (macOS) / file manager (`xdg-open` di Linux), atau menampilkan path foldernya.
 
 ### Kendala lain
 
