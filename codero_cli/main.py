@@ -56,6 +56,24 @@ def _open_folder(folder: Path) -> None:
             return
         except Exception:
             pass
+    else:
+        if sys.platform == "darwin":
+            opener = shutil.which("open")
+            label = "Finder"
+        else:
+            opener = shutil.which("xdg-open")
+            label = "file manager"
+        if opener:
+            try:
+                subprocess.Popen(
+                    [opener, str(target)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                print(f"📂 Membuka folder di {label}: {target}")
+                return
+            except Exception:
+                pass
 
     print(f"📂 Lokasi folder: {target}")
 
