@@ -20,12 +20,15 @@ python -m pip install https://github.com/Nvl123/codero-python/archive/refs/heads
 
 | Perintah | Fungsi |
 | --- | --- |
-| `codero list` | Lihat daftar misi / week yang sudah tersedia |
+| `codero list` | Lihat daftar misi / week yang tersedia beserta status `✅ DIBUKA` / `🔒 TERKUNCI` |
 | `codero ambil week1` | Unduh folder misi Week 1 (`petualangan_emoji`) |
 | `codero ambil week1 --buka` | Unduh lalu langsung buka di VS Code / Explorer |
+| `codero ambil week1 --kode KODE` | Buka paksa week yang dikunci dengan kode dari guru |
 | `codero cek` | Cek progres misi yang sedang kamu kerjakan |
 | `codero buka` | Buka folder saat ini di VS Code / File Explorer |
 | `codero update` | Perbarui `codero` ke versi terbaru |
+
+> Jika week masih `🔒 TERKUNCI`, tunggu jadwal buka dari guru atau minta kode kelas. Topik week yang terkunci disembunyikan sampai waktunya dibuka.
 
 ### Contoh Mulai Week 1
 

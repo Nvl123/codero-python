@@ -101,7 +101,77 @@ codero ambil week2 --buka
 
 ---
 
-## 4. Tips Kelas di Windows
+## 4. Mengunci Week & Deploy Server Vercel
+
+Materi tidak lagi diambil murid langsung dari GitHub. CLI memanggil **API Vercel** (`/api/list` dan `/api/ambil`), lalu server Vercel membaca repo private `codero-weeks` memakai token rahasia dan hanya mengirim materi jika akses week lolos.
+
+### Deploy Server Vercel (sekali saja)
+
+1. **Buat GitHub Fine-grained Token** (khusus repo `codero-weeks`):
+   - Buka GitHub → *Settings* → *Developer settings* → *Personal access tokens* → *Fine-grained tokens* → *Generate new token*.
+   - **Repository access:** Only select repositories → `Nvl123/codero-weeks`.
+   - **Permissions:** *Contents* → **Read-only**.
+   - Simpan token (contoh `github_pat_...`).
+2. Buka [https://vercel.com/new](https://vercel.com/new), import repo public `Nvl123/codero-python`.
+   - **Framework Preset:** Other (biarkan default).
+   - **Root Directory:** `.` (root repo).
+   - Deploy.
+3. Buka *Project Settings* → *Environment Variables*, tambahkan:
+
+   | Nama | Nilai | Wajib? |
+   | --- | --- | --- |
+   | `CODERO_GITHUB_TOKEN` | token fine-grained tadi | **Wajib** |
+   | `CODERO_GITHUB_REPO` | `Nvl123/codero-weeks` | Opsional (default ini) |
+   | `CODERO_GITHUB_BRANCH` | `main` | Opsional (default ini) |
+
+   Setelah menambah env, lakukan **Redeploy**.
+4. Cek di browser: `https://<domain-vercel-kamu>/api/list`. Hasil yang benar berupa JSON berisi `"curriculum"`, `"weeks"`, dan status tiap week.
+5. Samakan URL server di CLI: buka `codero_cli/config.py`, ubah `DEFAULT_API_URL` ke domain Vercel kamu (mis. `https://codero-python.vercel.app`), lalu commit & push repo public. Murid tinggal `codero update`.
+   - Untuk uji lokal tanpa mengubah kode, set env `CODERO_API_URL=http://127.0.0.1:8787`.
+
+> **Catatan lisensi Vercel:** paket Hobby Vercel ditujukan untuk non-komersial. Untuk kurikulum perusahaan les, gunakan Vercel Pro (atau alternatif seperti Cloudflare Workers).
+
+### Mengatur Kunci Akses per Week
+
+Atur di `weeks/manifest.json` (repo private `codero-weeks`) pada entri week, di field `access`:
+
+```json
+"access": {
+  "mode": "schedule",
+  "open_at": "2026-12-27T09:00:00+07:00",
+  "close_at": "2026-12-27T11:00:00+07:00"
+}
+```
+
+| Mode | Arti |
+| --- | --- |
+| *(tidak ada `access`)* / `always` | Selalu terbuka |
+| `schedule` | Hanya terbuka di antara `open_at` dan `close_at` |
+| `key` | Hanya terbuka jika murid memasukkan `--kode` yang cocok dengan `code_hash` |
+| `schedule_or_key` | Terbuka otomatis sesuai jadwal, **atau** bisa dibuka paksa kapan saja dengan `--kode` |
+
+- Format waktu ISO 8601. Kalau tidak ditulis offset zona waktu, dianggap **WIB**. Jam yang dipakai adalah jam server Vercel (tidak bisa diakali dengan mengubah jam laptop).
+- `open_at`/`close_at` boleh diisi salah satu saja (mis. hanya `close_at` untuk membuka lalu menutup otomatis).
+- Untuk mode `key` / `schedule_or_key`, buat hash kode dulu:
+  ```cmd
+  cd C:\Users\ASUS\Documents\GitHub\codero-python
+  python tools\hash_kode.py KODE_RAHASIA
+  ```
+  Salin hasil hash ke field `code_hash` di manifest.
+- Murid mengambil dengan:
+  ```cmd
+  codero list
+  codero ambil week1 --kode KODE_RAHASIA
+  ```
+- Week yang sedang terkunci menampilkan `🔒 TERKUNCI` di `codero list` (topik/summary disembunyikan). `code_hash` dan isi `access` tidak pernah dikirim ke CLI.
+- Mode `--lokal` untuk guru sengaja melewati pengecekan kunci (langsung ambil dari folder repo lokal).
+- Perubahan `manifest.json` di repo private langsung berlaku tanpa deploy ulang Vercel.
+
+> Server mengunci **akses pengambilan materi**. Setelah materi terunduh ke laptop murid, file tetap bisa dikerjakan/dibagikan — ini bukan DRM untuk file yang sudah ada di laptop.
+
+---
+
+## 5. Tips Kelas di Windows
 
 - Karena materi Python banyak memakai **emoji**, sarankan murid menjalankan program lewat **VS Code Terminal** atau **Windows Terminal** agar emoji tampil berwarna dan tidak error encoding.
 - Jika di laptop murid muncul `'codero' is not recognized`, gunakan alternatif `python -m codero_cli ambil week1 --buka`.
@@ -110,7 +180,7 @@ codero ambil week2 --buka
 
 ---
 
-## 5. Troubleshooting `'codero' is not recognized` (Untuk Guru)
+## 6. Troubleshooting `'codero' is not recognized` (Untuk Guru)
 
 Pesan ini **bukan bug** dan **tidak butuh environment variable khusus**. Artinya folder `Scripts` Python tidak ada di `PATH`, atau laptop murid punya beberapa versi Python. Ini langkah menanganinya:
 

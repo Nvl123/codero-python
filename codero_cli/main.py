@@ -13,7 +13,14 @@ from . import __version__
 from .banner import print_logo
 from .checker import check_week_folder, format_check_report
 from .config import get_pip_upgrade_url, get_repo_slug
-from .fetcher import CoderoFetchError, fetch_week, load_manifest, resolve_week
+from .fetcher import (
+    CoderoFetchError,
+    fetch_week_local,
+    fetch_week_remote,
+    get_local_repo_dir,
+    load_manifest,
+    resolve_week,
+)
 
 
 def _configure_utf8_stdio() -> None:
@@ -66,28 +73,51 @@ def _cmd_list(args: argparse.Namespace) -> int:
         title = w.get("title", wid)
         target = w.get("target_dir", w.get("folder", ""))
         summary = w.get("summary", "")
-        print(f"\n• {wid}  →  folder: {target}")
-        print(f"  {title}")
-        if summary:
-            print(f"  Topik: {summary}")
+        status = w.get("status")
+        if status == "locked":
+            print(f"\n• {wid}  →  folder: {target}  🔒 TERKUNCI")
+            print(f"  {title}")
+            note = w.get("note", "")
+            if note:
+                print(f"  {note}")
+        else:
+            badge = "  ✅ DIBUKA" if status == "open" else ""
+            print(f"\n• {wid}  →  folder: {target}{badge}")
+            print(f"  {title}")
+            if summary:
+                print(f"  Topik: {summary}")
     print("\nCara ambil misi:")
     print("  codero ambil week1")
     print("  codero ambil week1 --buka   (langsung buka di VS Code)")
+    print("  codero ambil week1 --kode KODE   (buka paksa jika punya kode dari guru)")
     return 0
 
 
 def _cmd_ambil(args: argparse.Namespace) -> int:
-    manifest = load_manifest(local_repo=args.lokal)
-    entry = resolve_week(manifest, args.week)
-    print(f"⏳ Mengambil {entry.get('title', entry.get('id'))}...")
-    target_dir, files = fetch_week(
-        entry,
-        dest_parent=Path.cwd(),
-        dest_name=args.ke,
-        overwrite=args.ulang,
-        local_repo=args.lokal,
-    )
+    local_dir = get_local_repo_dir(args.lokal)
+    if local_dir is not None:
+        manifest = load_manifest(local_repo=local_dir)
+        entry = resolve_week(manifest, args.week)
+        print(f"⏳ Mengambil {entry.get('title', entry.get('id'))}...")
+        target_dir, files = fetch_week_local(
+            entry,
+            dest_parent=Path.cwd(),
+            dest_name=args.ke,
+            overwrite=args.ulang,
+            local_repo=local_dir,
+        )
+    else:
+        print("⏳ Menghubungi server Codero...")
+        target_dir, files, entry = fetch_week_remote(
+            args.week,
+            kode=args.kode,
+            dest_parent=Path.cwd(),
+            dest_name=args.ke,
+            overwrite=args.ulang,
+        )
+
     print(f"\n✅ Berhasil! Folder siap dipakai: {target_dir}")
+    print(f"📚 {entry.get('title', entry.get('id'))}")
     print("📄 File yang diunduh:")
     for f in files:
         print(f"   • {f}")
@@ -161,6 +191,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ambil.add_argument("--ke", default=None, help="Nama folder tujuan khusus")
     p_ambil.add_argument("--ulang", action="store_true", help="Timpa folder jika sudah ada")
     p_ambil.add_argument("--buka", action="store_true", help="Langsung buka folder di VS Code / Explorer")
+    p_ambil.add_argument("--kode", default=None, help="Kode buka paksa dari guru (jika week dikunci)")
     p_ambil.add_argument("--lokal", default=None, help="Path folder repo lokal (untuk uji guru)")
     p_ambil.set_defaults(func=_cmd_ambil)
 

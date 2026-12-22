@@ -1,11 +1,13 @@
 """Konfigurasi repository kurikulum Codero Python."""
 
 import os
-import time
 
 DEFAULT_REPO_OWNER = "Nvl123"
 DEFAULT_REPO_NAME = "codero-python"
 DEFAULT_BRANCH = "main"
+
+# URL deployment Vercel project (ganti setelah deploy pertama, atau set env CODERO_API_URL).
+DEFAULT_API_URL = "https://codero-python.vercel.app"
 
 MARKER_FILENAME = ".codero-week.json"
 
@@ -26,11 +28,9 @@ def get_local_repo_override() -> str:
     return os.environ.get("CODERO_LOCAL_REPO", "").strip()
 
 
-def get_manifest_url() -> str:
-    slug = get_repo_slug()
-    branch = get_branch()
-    bust = int(time.time())
-    return f"https://raw.githubusercontent.com/{slug}/{branch}/weeks/manifest.json?t={bust}"
+def get_api_base_url() -> str:
+    env_url = os.environ.get("CODERO_API_URL", "").strip()
+    return (env_url or DEFAULT_API_URL).rstrip("/")
 
 
 def get_archive_zip_url() -> str:

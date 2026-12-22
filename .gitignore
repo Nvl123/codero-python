@@ -19,3 +19,6 @@ Thumbs.db
 
 # Marker lokal saat murid mengunduh week
 .codero-week.json
+
+# Vercel CLI lokal
+.vercel/
