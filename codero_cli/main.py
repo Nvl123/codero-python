@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .banner import print_logo
 from .checker import check_week_folder, format_check_report
 from .config import get_pip_upgrade_url, get_repo_slug
 from .fetcher import CoderoFetchError, fetch_week, load_manifest, resolve_week
@@ -53,6 +54,7 @@ def _open_folder(folder: Path) -> None:
 def _cmd_list(args: argparse.Namespace) -> int:
     manifest = load_manifest(local_repo=args.lokal)
     weeks = manifest.get("weeks") or []
+    print_logo(f"Codero Python v{__version__} — Daftar Misi")
     print("=" * 56)
     print(f"  🐍 {manifest.get('curriculum', 'Codero Python')} ({get_repo_slug()})")
     print("=" * 56)
@@ -104,6 +106,7 @@ def _cmd_cek(args: argparse.Namespace) -> int:
         print(f"❌ Folder tidak ditemukan: {folder}", file=sys.stderr)
         return 1
     checker_id, results = check_week_folder(folder)
+    print_logo(f"Codero Python v{__version__} — Cek Progres Misi")
     print(format_check_report(folder.resolve(), checker_id, results))
     main_results = [r for r in results if not r.is_bonus]
     if main_results and all(r.passed for r in main_results):
@@ -122,6 +125,7 @@ def _cmd_buka(args: argparse.Namespace) -> int:
 
 def _cmd_update(_: argparse.Namespace) -> int:
     url = get_pip_upgrade_url()
+    print_logo(f"Codero Python v{__version__} — Update CLI")
     print(f"🔄 Memperbarui codero-cli dari {url}...")
     proc = subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", url])
     if proc.returncode == 0:
