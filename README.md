@@ -20,7 +20,11 @@ Selamat datang di kurikulum **Python Codero**! Dengan perintah **`codero`**, kam
     ```bash
     python3 --version
     ```
-- Kalau belum ada Python, install dulu dari [python.org/downloads](https://www.python.org/downloads/) (Windows: centang **Add python.exe to PATH**), atau lewat Homebrew/paket sistem di macOS/Linux.
+- **Belum punya Python? Download & install dulu:**
+  - **Semua OS:** <https://www.python.org/downloads/>
+  - **Windows:** <https://www.python.org/downloads/windows/> — saat install, centang **Add python.exe to PATH** di layar pertama.
+  - **macOS:** <https://www.python.org/downloads/macos/> — atau lewat Homebrew: `brew install python`.
+  - **Linux:** install lewat package manager distro (perintahnya ada di bagian Linux di bawah) atau dari <https://www.python.org/downloads/source/>.
 
 ### Windows (CMD / PowerShell / Terminal VS Code)
 
@@ -94,6 +98,108 @@ python3 -m pip install --user https://github.com/Nvl123/codero-python/archive/re
 >
 > Di semua sistem operasi, kalau perintah `codero` belum dikenali, kamu selalu bisa memakai `python -m codero_cli` (Windows) atau `python3 -m codero_cli` (macOS/Linux).
 
+### Memasukkan `pip` ke `PATH`
+
+`pip` sudah otomatis terpasang bersama Python. Walau perintah `pip` belum dikenali, kamu tetap bisa memakai `python -m pip` (Windows) atau `python3 -m pip` (macOS/Linux). Kalau ingin perintah `pip` / `pip3` langsung bisa dipakai, buka dropdown berikut:
+
+<details>
+<summary><b>🔧 Panduan & skrip otomatis memasukkan <code>pip</code> + <code>codero</code> ke PATH (Windows, macOS, Linux)</b></summary>
+
+#### Otomatis (disarankan)
+
+**Windows (CMD / PowerShell):**
+```cmd
+powershell -NoProfile -ExecutionPolicy Bypass -Command "iex (irm 'https://raw.githubusercontent.com/Nvl123/codero-python/main/perbaiki_path.ps1')"
+```
+Script ini menambahkan folder `Scripts` Python (berisi `pip.exe` dan `codero.exe`) ke `PATH` user Windows. Setelah itu **tutup lalu buka ulang** CMD / PowerShell / VS Code.
+
+**macOS / Linux (Terminal):**
+```bash
+curl -fsSL https://raw.githubusercontent.com/Nvl123/codero-python/main/perbaiki_path.sh | bash
+```
+Script ini otomatis:
+- mendeteksi shell (`zsh`, `bash`, atau `fish`);
+- menambahkan folder script Python user (`pip3` + `codero`) ke profil shell yang benar (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile`, atau `config.fish`);
+- menambahkan folder script Python aktif dan `~/.codero-venv/bin` jika ada.
+
+Setelah itu buka ulang Terminal, atau jalankan perintah `source ...` yang ditampilkan skrip. Kalau sudah punya repo ini di laptop, bisa juga jalankan `bash perbaiki_path.sh`.
+
+#### Manual — Windows
+
+1. Cari folder `Scripts` Python (tempat `pip.exe` dan `codero.exe`):
+   ```cmd
+   python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+   ```
+2. Tambahkan folder itu ke `PATH` user (ganti `<FOLDER_SCRIPTS>` dengan hasil langkah 1):
+   ```powershell
+   $scripts = "<FOLDER_SCRIPTS>"
+   [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$scripts", "User")
+   ```
+   Atau lewat GUI: **Win + R** → `rundll32.exe sysdm.cpl,EditEnvironmentVariables` → **Path** → **Edit...** → **New** → tempel folder tadi → **OK**.
+3. Tutup lalu buka ulang terminal. Kalau `pip.exe` belum ada, jalankan `python -m ensurepip --upgrade` lalu ulangi install `codero`.
+4. Cek:
+   ```cmd
+   pip --version
+   codero --version
+   ```
+
+#### Manual — macOS
+
+1. Tentukan folder script dan shell (`zsh` default macOS):
+   ```bash
+   echo $SHELL
+   python3 -m site --user-base
+   python3 -c 'import sysconfig; print(sysconfig.get_path("scripts"))'
+   ```
+   Folder script user ada di `<hasil user-base>/bin`; folder script Python aktif adalah hasil perintah ketiga.
+2. Tambahkan ke profil shell (pilih sesuai shell):
+   ```bash
+   # zsh (default macOS)
+   SCRIPT_DIR="$(python3 -m site --user-base)/bin"
+   PY_SCRIPTS="$(python3 -c 'import sysconfig; print(sysconfig.get_path("scripts"))')"
+   printf 'export PATH="%s:%s:$PATH"\n' "$SCRIPT_DIR" "$PY_SCRIPTS" >> ~/.zshrc
+   source ~/.zshrc
+   ```
+   Untuk **bash**, ganti `~/.zshrc` menjadi `~/.bash_profile`; untuk **fish**, jalankan:
+   ```fish
+   fish_add_path (python3 -m site --user-base)/bin
+   fish_add_path (python3 -c 'import sysconfig; print(sysconfig.get_path("scripts"))')
+   ```
+3. Kalau `pip3` belum ada, jalankan `python3 -m ensurepip --upgrade`.
+4. Cek: `pip3 --version` dan `codero --version`.
+
+#### Manual — Linux
+
+1. Tentukan folder script dan shell (umumnya `bash`):
+   ```bash
+   echo $SHELL
+   python3 -m site --user-base
+   python3 -c 'import sysconfig; print(sysconfig.get_path("scripts"))'
+   ```
+   Folder script user biasanya `~/.local/bin`.
+2. Tambahkan ke profil shell:
+   ```bash
+   # bash (default Ubuntu/Debian/Fedora)
+   SCRIPT_DIR="$(python3 -m site --user-base)/bin"
+   PY_SCRIPTS="$(python3 -c 'import sysconfig; print(sysconfig.get_path("scripts"))')"
+   printf 'export PATH="%s:%s:$PATH"\n' "$SCRIPT_DIR" "$PY_SCRIPTS" >> ~/.bashrc
+   source ~/.bashrc
+   ```
+   Untuk **zsh**, ganti `~/.bashrc` menjadi `~/.zshrc`; untuk **fish**, jalankan:
+   ```fish
+   fish_add_path (python3 -m site --user-base)/bin
+   fish_add_path (python3 -c 'import sysconfig; print(sysconfig.get_path("scripts"))')
+   ```
+3. Kalau `pip3` belum ada:
+   - Ubuntu/Debian: `sudo apt update && sudo apt install python3-pip python3-venv`
+   - Fedora: `sudo dnf install python3-pip`
+   - Atau coba: `python3 -m ensurepip --upgrade`
+4. Cek: `pip3 --version` dan `codero --version`.
+
+> Jika `python3` belum ada di macOS/Linux, lihat dropdown troubleshooting di bagian 4.
+
+</details>
+
 ---
 
 ## 2. Perintah Mingguan
@@ -153,7 +259,7 @@ python -m codero_cli cek
 **Solusi permanen (cukup sekali) — pilih salah satu cara di bawah:**
 
 <details>
-<summary><b>Cara 1 (Disarankan): Otomatis — satu perintah, tanpa copy-paste</b></summary>
+<summary><b>Cara 1 (Disarankan): Otomatis — tambahkan folder Scripts (pip + codero) ke PATH</b></summary>
 
 Jalankan **satu perintah** ini di **CMD**:
 
@@ -167,7 +273,7 @@ Atau di **PowerShell**:
 irm https://raw.githubusercontent.com/Nvl123/codero-python/main/perbaiki_path.ps1 | iex
 ```
 
-Script itu akan mencari folder `Scripts` Python secara otomatis, menambahkannya ke `PATH` (tanpa duplikat), lalu mengecek apakah `codero` sudah bisa dipakai. Setelah itu, **tutup lalu buka ulang** CMD / PowerShell / VS Code, lalu coba:
+Script itu akan mencari folder `Scripts` Python secara otomatis, menambahkannya ke `PATH` (tanpa duplikat), lalu mengecek apakah `pip` dan `codero` sudah bisa dipakai. Setelah itu, **tutup lalu buka ulang** CMD / PowerShell / VS Code, lalu coba:
 ```cmd
 codero list
 ```
@@ -262,6 +368,12 @@ codero list
 <details>
 <summary><b>🍎 macOS — zsh: command not found: codero</b></summary>
 
+**Otomatis (disarankan):**
+```bash
+curl -fsSL https://raw.githubusercontent.com/Nvl123/codero-python/main/perbaiki_path.sh | bash
+```
+Skrip mendeteksi shell (zsh/bash/fish) dan menambahkan folder script Python (pip + codero) ke `PATH`. Setelah itu buka ulang Terminal atau jalankan `source` file profil yang ditampilkan skrip.
+
 **Solusi cepat (langsung jalan):** panggil lewat modul Python:
 
 ```bash
@@ -325,6 +437,12 @@ python3 -m codero_cli cek
 
 <details>
 <summary><b>🐧 Linux — bash: codero: command not found</b></summary>
+
+**Otomatis (disarankan):**
+```bash
+curl -fsSL https://raw.githubusercontent.com/Nvl123/codero-python/main/perbaiki_path.sh | bash
+```
+Skrip mendeteksi shell (zsh/bash/fish) dan menambahkan folder script Python (pip + codero) ke `PATH`. Setelah itu buka ulang Terminal atau jalankan `source` file profil yang ditampilkan skrip.
 
 **Solusi cepat (langsung jalan):**
 
