@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
+import unicodedata
 
 _LOGO_LINES = [
     '                                          .  @@@+',
@@ -20,9 +22,44 @@ _LOGO_LINES = [
     '         *@@@@@@@@@  @@@@@@@@@*     #@@@@@@@@@       @@@@@@@% -- @@@@@@        @@@@@@@@@=',
 ]
 
+_COMPACT_LOGO_LINES = [
+    r"  ____ ___  ____  _____ ____   ___  ",
+    r" / ___/ _ \|  _ \| ____|  _ \ / _ \ ",
+    r"| |  | | | | | | |  _| | |_) | | | |",
+    r"| |__| |_| | |_| | |___|  _ <| |_| |",
+    r" \____\___/|____/|_____|_| \_\ \___/",
+]
+
 _CYAN = "\033[96m"
 _BOLD = "\033[1m"
 _RESET = "\033[0m"
+
+
+def _display_width(text: str) -> int:
+    width = 0
+    for char in text:
+        if unicodedata.combining(char):
+            continue
+        width += 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+    return width
+
+
+def _center_text(text: str, width: int) -> str:
+    padding = max(0, (width - _display_width(text)) // 2)
+    return " " * padding + text
+
+
+def _fit_logo(width: int) -> list[str]:
+    if width >= 100:
+        lines = _LOGO_LINES
+    elif width >= 40:
+        lines = _COMPACT_LOGO_LINES
+    else:
+        return [_center_text("🐍 CODERO", width)]
+
+    block_width = max(_display_width(line) for line in lines)
+    left_pad = " " * max(0, (width - block_width) // 2)
+    return [left_pad + line.rstrip() for line in lines]
 
 
 def _supports_ansi() -> bool:
@@ -46,13 +83,14 @@ def _supports_ansi() -> bool:
 
 
 def print_logo(subtitle: str | None = None) -> None:
-    """Cetak logo ASCII Codero, dengan warna bila terminal mendukung."""
+    """Cetak logo ASCII Codero yang menyesuaikan lebar terminal."""
     color = _supports_ansi()
-    logo = "\n".join(_LOGO_LINES)
+    width = shutil.get_terminal_size(fallback=(100, 24)).columns
+    logo = "\n".join(_fit_logo(width))
     print(f"{_CYAN}{logo}{_RESET}" if color else logo)
 
     if subtitle:
-        teks = f"  🐍 {subtitle}"
+        teks = _center_text(f"🐍 {subtitle}", width)
         print(f"\n{_BOLD}{teks}{_RESET}" if color else f"\n{teks}")
     print()
     sys.stdout.flush()
