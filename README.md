@@ -137,7 +137,8 @@ Kerjakan file berurutan dari `01_misi_salam_emoji.py` sampai `05_tantangan_bonus
 
 ## 4. Jika Ada Kendala (Troubleshooting)
 
-### Windows: `'codero' is not recognized`
+<details>
+<summary><b>🪟 Windows — 'codero' is not recognized</b></summary>
 
 Ini **bukan error kode** dan **tidak perlu environment variable khusus**. Penyebab paling umum: folder `Scripts` Python belum masuk ke `PATH` Windows, atau di laptop ada lebih dari satu versi Python.
 
@@ -256,7 +257,10 @@ codero list
 
 </details>
 
-### macOS: `zsh: command not found: codero`
+</details>
+
+<details>
+<summary><b>🍎 macOS — zsh: command not found: codero</b></summary>
 
 **Solusi cepat (langsung jalan):** panggil lewat modul Python:
 
@@ -317,7 +321,10 @@ python3 -m codero_cli cek
    ```
    Jika masih belum ketemu: tutup lalu buka ulang Terminal, cek `echo $PATH` sudah memuat folder tadi, dan pastikan baris `export PATH=...` ada di `~/.zshrc` (atau `~/.bash_profile`).
 
-### Linux: `bash: codero: command not found`
+</details>
+
+<details>
+<summary><b>🐧 Linux — bash: codero: command not found</b></summary>
 
 **Solusi cepat (langsung jalan):**
 
@@ -378,7 +385,10 @@ python3 -m codero_cli cek
    ```
    Jika masih belum ketemu: tutup lalu buka ulang terminal (atau logout/login), cek `echo $PATH`, dan pastikan baris `export PATH=...` sudah tersimpan di file konfigurasi shell yang benar.
 
-**Catatan penting macOS / Linux:**
+</details>
+
+<details>
+<summary><b>⚠️ Catatan penting macOS / Linux</b></summary>
 
 - **Jangan pakai `sudo pip`.** Jika muncul error `externally-managed-environment` / `externally managed`, itu proteksi `pip` dari Python sistem/Homebrew. Gunakan virtual environment seperti di bagian instalasi macOS/Linux di atas, lalu tambahkan `~/.codero-venv/bin` ke `PATH` shell kamu.
 - **`python3` belum ada:**
@@ -388,7 +398,10 @@ python3 -m codero_cli cek
 - **Perintah `--buka` tidak membuka VS Code:**
   Pastikan perintah `code` tersedia di terminal (di VS Code: **Cmd/Ctrl + Shift + P** → cari *Shell Command: Install 'code' command in PATH*). Kalau `code` tidak ada, `codero` akan membuka folder lewat Finder (macOS) / file manager (`xdg-open` di Linux), atau menampilkan path foldernya.
 
-### Kendala lain
+</details>
+
+<details>
+<summary><b>💡 Kendala lain</b></summary>
 
 - **Emoji tampil kotak-kotak di CMD lama (Windows):**
   Jalankan lewat **Terminal VS Code** atau **Windows Terminal** agar emoji tampil berwarna dan rapi. Di Terminal macOS/Linux emoji umumnya tampil normal.
@@ -400,3 +413,5 @@ python3 -m codero_cli cek
   ```
 - **Tidak bisa terhubung ke server / `codero list` gagal:**
   Pastikan laptop terhubung internet dan tidak ada firewall/proxy yang memblokir `https://codero-python.vercel.app`.
+
+</details>
