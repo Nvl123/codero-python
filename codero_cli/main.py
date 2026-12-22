@@ -127,7 +127,18 @@ def _cmd_update(_: argparse.Namespace) -> int:
     url = get_pip_upgrade_url()
     print_logo(f"Codero Python v{__version__} — Update CLI")
     print(f"🔄 Memperbarui codero-cli dari {url}...")
-    proc = subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", url])
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--upgrade",
+            "--force-reinstall",
+            "--no-cache-dir",
+            url,
+        ]
+    )
     if proc.returncode == 0:
         print("✅ codero-cli sudah versi terbaru!")
     return proc.returncode
