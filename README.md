@@ -66,9 +66,10 @@ python -m codero_cli ambil week1 --buka
 python -m codero_cli cek
 ```
 
-**Solusi permanen (cukup sekali) — tambahkan folder Scripts ke PATH:**
+**Solusi permanen (cukup sekali) — pilih salah satu cara di bawah:**
 
-#### Cara otomatis (tanpa copy-paste manual) — disarankan
+<details>
+<summary><b>Cara 1 (Disarankan): Otomatis — satu perintah, tanpa copy-paste</b></summary>
 
 Jalankan **satu perintah** ini di **CMD**:
 
@@ -92,7 +93,12 @@ codero list
 > powershell -ExecutionPolicy Bypass -File .\perbaiki_path.ps1
 > ```
 
-#### Cara manual (kalau ingin menambahkan sendiri)
+</details>
+
+<details>
+<summary><b>Cara 2: Manual — tambahkan folder Scripts ke PATH sendiri</b></summary>
+
+##### Opsi A — lewat PowerShell
 
 1. Cari lokasi folder `Scripts` Python (tempat `codero.exe` terpasang):
    ```cmd
@@ -132,7 +138,7 @@ codero list
    codero list
    ```
 
-**Cara manual lewat GUI (alternatif langkah 2, tanpa PowerShell):**
+##### Opsi B — lewat GUI (tanpa PowerShell)
 
 1. Tekan **Win + R**, tempel perintah ini, lalu **Enter** (langsung membuka jendela Environment Variables):
    ```
@@ -144,7 +150,10 @@ codero list
 4. Klik **OK** di ketiga jendela untuk menyimpan.
 5. **Tutup lalu buka ulang** CMD / PowerShell / VS Code, lalu coba `codero list`.
 
-**Kalau masih belum dikenali:**
+</details>
+
+<details>
+<summary><b>Masih belum dikenali? Buka penyebab & solusi lainnya</b></summary>
 
 - Pastikan file `codero.exe` memang ada di folder `Scripts` tadi:
   ```powershell
@@ -161,6 +170,8 @@ codero list
 - **Python dari Microsoft Store** kadang menyimpan script di lokasi berbeda. Cara `python -m codero_cli ...` selalu aman dipakai.
 
 - **Setelah `codero update` / install ulang** tapi masih tidak dikenali, berarti terminal belum di-restart. Tutup semua jendela terminal lalu buka lagi.
+
+</details>
 
 ### Kendala lain
 
