@@ -4,44 +4,58 @@ Panduan singkat ini menjelaskan cara menerbitkan repository ke GitHub untuk pert
 
 ---
 
-## 1. Publish Pertama Kali ke GitHub (Sekali Saja)
+## 1. Struktur Dua Repository
 
-Repository lokal sudah siap di:
-`C:\Users\ASUS\Documents\GitHub\codero-python`
+Kurikulum dipisah menjadi 2 repo lokal:
 
-1. Buka [https://github.com/new](https://github.com/new) (pastikan login sebagai **Nvl123**).
-2. Isi:
-   - **Repository name:** `codero-python`
-   - **Visibility:** **Public** *(wajib agar murid bisa mengunduh lewat CMD tanpa login GitHub)*
-   - **Jangan centang** *Add a README file*, *.gitignore*, atau *license* (karena sudah dibuat lokal).
-3. Klik **Create repository**.
-4. Jalankan 2 perintah ini di PowerShell / CMD:
+| Repo lokal | Repo GitHub | Visibility | Isi |
+| --- | --- | --- | --- |
+| `C:\Users\ASUS\Documents\GitHub\codero-python` | `Nvl123/codero-python` | **Public** | CLI `codero_cli`, dokumentasi, script PATH |
+| `C:\Users\ASUS\Documents\GitHub\codero-weeks` | `Nvl123/codero-weeks` | **Private** | Materi `weeks/` (`manifest.json` + folder week) |
+
+Materi kurikulum **tidak boleh** ditaruh di repo public supaya tidak bisa diunduh langsung lewat GitHub.
+
+### Push ke GitHub (sekali saja)
+
+1. Buat repo **private** di [https://github.com/new](https://github.com/new) (login sebagai **Nvl123**):
+   - **Repository name:** `codero-weeks`
+   - **Visibility:** **Private**
+   - Jangan centang *Add a README file*, *.gitignore*, atau *license*.
+   Lalu jalankan:
    ```cmd
-   cd C:\Users\ASUS\Documents\GitHub\codero-python
-   git remote add origin https://github.com/Nvl123/codero-python.git
+   cd C:\Users\ASUS\Documents\GitHub\codero-weeks
+   git remote add origin https://github.com/Nvl123/codero-weeks.git
    git push -u origin main
    ```
+2. Buat repo **public** `codero-python` (setelah repo lama dihapus):
+   - **Visibility:** **Public** *(wajib agar murid bisa install CLI lewat CMD tanpa login GitHub)*
+   - Jangan centang *Add a README file*, *.gitignore*, atau *license*.
+   Lalu jalankan:
+   ```cmd
+   cd C:\Users\ASUS\Documents\GitHub\codero-python
+   git push -u origin main
+   ```
+   > Jika repo public lama belum dihapus dan riwayatnya berbeda, hapus dulu repo lama di GitHub atau push dengan `git push --force -u origin main`.
 
-Setelah itu, murid langsung bisa memakai:
+Setelah itu, murid bisa install CLI:
 ```cmd
 python -m pip install https://github.com/Nvl123/codero-python/archive/refs/heads/main.zip
-codero ambil week1 --buka
 ```
 
 ---
 
 ## 2. Cara Menambah Week 2, Week 3, dst.
 
-Setiap kali ada materi minggu baru:
+Semua perubahan materi dilakukan di repo **private** `C:\Users\ASUS\Documents\GitHub\codero-weeks`. Setiap kali ada materi minggu baru:
 
-1. **Buat folder baru di dalam `weeks/`**, contoh:
+1. **Buat folder baru di dalam `weeks/`** di repo private tersebut, contoh:
    ```
-   weeks/
+   codero-weeks/weeks/
      manifest.json
      week01_petualangan_emoji/
      week02_game_tebak_kata/      <-- folder baru
    ```
-   Isi dengan file `.py` starter/latihan untuk murid (jangan masukkan kunci jawaban di repo publik!).
+   Isi dengan file `.py` starter/latihan untuk murid (jangan masukkan kunci jawaban di repo ini).
 
 2. **Tambahkan 1 entri di `weeks/manifest.json`:**
    ```json
@@ -60,31 +74,30 @@ Setiap kali ada materi minggu baru:
 
 3. **Uji dulu di lokal (sebelum push):**
    ```cmd
-   codero list --lokal C:\Users\ASUS\Documents\GitHub\codero-python
-   codero ambil week2 --lokal C:\Users\ASUS\Documents\GitHub\codero-python
+   codero list --lokal C:\Users\ASUS\Documents\GitHub\codero-weeks
+   codero ambil week2 --lokal C:\Users\ASUS\Documents\GitHub\codero-weeks
    ```
 
-4. **Commit & push ke GitHub:**
+4. **Commit & push ke repo private:**
    ```cmd
-   cd C:\Users\ASUS\Documents\GitHub\codero-python
+   cd C:\Users\ASUS\Documents\GitHub\codero-weeks
    git add .
    git commit -m "Add Week 2: Game Tebak Kata"
    git push
    ```
 
-Selesai! Dalam hitungan detik, semua murid langsung bisa mengetik:
+Selesai! Murid tidak perlu `pip install` ulang untuk mendapatkan materi baru — cukup ambil lewat CLI:
 ```cmd
 codero list
 codero ambil week2 --buka
 ```
-**Murid tidak perlu menjalankan `pip install` ulang** karena `codero` selalu membaca `weeks/manifest.json` terbaru dari GitHub.
 
 ---
 
 ## 3. Kapan Murid Perlu `codero update`?
 
-- **Menambah/mengedit materi di `weeks/`** → **TIDAK perlu** `codero update`.
-- **Menambah fitur baru di kode `codero_cli/`** (misalnya auto-checker misi khusus untuk Week 2) → murid cukup ketik `codero update`.
+- **Menambah/mengedit materi di repo private `codero-weeks`** → **TIDAK perlu** `codero update`.
+- **Menambah fitur baru di kode `codero_cli/`** (repo public `codero-python`, misalnya auto-checker misi khusus untuk Week 2) → murid cukup ketik `codero update`.
 
 ---
 
