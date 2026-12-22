@@ -68,6 +68,32 @@ python -m codero_cli cek
 
 **Solusi permanen (cukup sekali) — tambahkan folder Scripts ke PATH:**
 
+#### Cara otomatis (tanpa copy-paste manual) — disarankan
+
+Jalankan **satu perintah** ini di **CMD**:
+
+```cmd
+powershell -NoProfile -ExecutionPolicy Bypass -Command "iex (irm 'https://raw.githubusercontent.com/Nvl123/codero-python/main/perbaiki_path.ps1')"
+```
+
+Atau di **PowerShell**:
+
+```powershell
+irm https://raw.githubusercontent.com/Nvl123/codero-python/main/perbaiki_path.ps1 | iex
+```
+
+Script itu akan mencari folder `Scripts` Python secara otomatis, menambahkannya ke `PATH` (tanpa duplikat), lalu mengecek apakah `codero` sudah bisa dipakai. Setelah itu, **tutup lalu buka ulang** CMD / PowerShell / VS Code, lalu coba:
+```cmd
+codero list
+```
+
+> Kalau kamu sudah punya file repo ini di laptop, bisa juga jalankan langsung:
+> ```powershell
+> powershell -ExecutionPolicy Bypass -File .\perbaiki_path.ps1
+> ```
+
+#### Cara manual (kalau ingin menambahkan sendiri)
+
 1. Cari lokasi folder `Scripts` Python (tempat `codero.exe` terpasang):
    ```cmd
    python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
