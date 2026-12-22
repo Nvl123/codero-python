@@ -68,11 +68,30 @@ python -m codero_cli cek
 
 **Solusi permanen (cukup sekali) — tambahkan folder Scripts ke PATH:**
 
-1. Cek lokasi folder `Scripts` Python yang kamu pakai:
-   ```powershell
+1. Cari lokasi folder `Scripts` Python (tempat `codero.exe` terpasang):
+   ```cmd
    python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
    ```
    Contoh hasil: `C:\Users\NAMA\AppData\Local\Python\pythoncore-3.14-64\Scripts`
+
+   Mau langsung menyalin path-nya ke clipboard supaya tinggal **Ctrl+V** di Environment Variables? Jalankan:
+   ```cmd
+   python -c "import sysconfig; print(sysconfig.get_path('scripts'))" | clip
+   ```
+
+   Kalau ingin melihat lokasi lengkap `codero.exe` (script Python yang dijalankan perintah `codero`):
+   ```cmd
+   python -c "import sysconfig, os; print(os.path.join(sysconfig.get_path('scripts'), 'codero.exe'))"
+   ```
+
+   Sedangkan untuk mencari lokasi file `python.exe` yang sedang dipakai:
+   ```cmd
+   where python
+   ```
+   Atau lewat PowerShell:
+   ```powershell
+   (Get-Command python).Source
+   ```
 
 2. Tambahkan folder itu ke `PATH` user lewat PowerShell:
    ```powershell
