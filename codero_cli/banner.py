@@ -55,3 +55,4 @@ def print_logo(subtitle: str | None = None) -> None:
         teks = f"  🐍 {subtitle}"
         print(f"\n{_BOLD}{teks}{_RESET}" if color else f"\n{teks}")
     print()
+    sys.stdout.flush()
