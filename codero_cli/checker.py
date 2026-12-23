@@ -598,12 +598,12 @@ def _check_duel_misi_1(folder: Path) -> MissionResult:
         low_err = err.lower()
         if "expected ':'" in low_err:
             hint = (
-                err + "\n   💡 Periksa baris yang disebut: sepertinya ada tanda ':' "
+                err + "\nPeriksa baris yang disebut: sepertinya ada tanda ':' "
                 "yang kurang di akhir baris if/elif/else/while."
             )
         elif "unexpected indent" in low_err or "unindent" in low_err:
             hint = (
-                err + "\n   💡 Periksa jorokan (spasi) baris tersebut. "
+                err + "\nPeriksa indentasi (spasi) baris tersebut. "
                 "Sejajarkan dengan baris di atasnya."
             )
         else:
@@ -714,21 +714,39 @@ def _duel_error_guard(result: dict) -> str | None:
     return None
 
 
-def _check_duel_misi_2(folder: Path) -> MissionResult:
-    fname = _DUEL_SCRIPT
-    title = "Misi 2: Lengkapi TODO"
-    path = folder / fname
+def _duel_todo_precheck(folder: Path, title: str) -> MissionResult | None:
+    path = folder / _DUEL_SCRIPT
     if not path.is_file():
-        return MissionResult(fname, title, False, hint=f"File {fname} tidak ditemukan.")
-
-    tree, _, err = _parse_ast(path)
+        return MissionResult(
+            _DUEL_SCRIPT, title, False, hint=f"File {_DUEL_SCRIPT} tidak ditemukan."
+        )
+    tree, _, _ = _parse_ast(path)
     if tree is None:
         return MissionResult(
-            fname, title, False,
-            hint="Perbaiki dulu error sintaks di Misi 1, lalu jalankan 'codero cek' lagi.",
+            _DUEL_SCRIPT, title, False,
+            hint=(
+                "Perbaiki dulu error sintaks di Misi 1, lalu jalankan "
+                "'codero cek' lagi untuk mengecek TODO ini."
+            ),
         )
+    if not (folder / _DUEL_ANIMASI).is_file():
+        return MissionResult(
+            _DUEL_SCRIPT, title, False,
+            hint=(
+                f"File {_DUEL_ANIMASI} tidak ditemukan. Pastikan file animasi "
+                "ada satu folder dengan game."
+            ),
+        )
+    return None
 
-    # TODO 1: ramuan
+
+def _check_duel_todo_1_ramuan(folder: Path) -> MissionResult:
+    fname = _DUEL_SCRIPT
+    title = "Misi 2: Lengkapi TODO — Ramuan"
+    precheck = _duel_todo_precheck(folder, title)
+    if precheck is not None:
+        return precheck
+
     ramuan_scenario = {
         "inputs": ["Budi", "1", "1", "3", "3", "3", "3"],
         "rolls": [20, 18, 20, 18, 0, 0, 0, 18],
@@ -761,7 +779,7 @@ def _check_duel_misi_2(folder: Path) -> MissionResult:
         return MissionResult(
             fname, title, False,
             hint=(
-                "TODO 1 (Ramuan): saat ramuan dipakai, HP pahlawan harus bertambah 25 "
+                "Saat ramuan dipakai, HP pahlawan harus bertambah 25 "
                 "(dan ramuan berkurang 1). Cek cabang pilihan \"3\"."
             ),
             output_preview=_preview(ramuan_stdout),
@@ -770,7 +788,7 @@ def _check_duel_misi_2(folder: Path) -> MissionResult:
         return MissionResult(
             fname, title, False,
             hint=(
-                "TODO 1 (Ramuan): setiap kali diminum, ramuan harus berkurang 1. "
+                "Setiap kali diminum, ramuan harus berkurang 1. "
                 "Awalnya 3, setelah dipakai 3 kali harusnya habis (0)."
             ),
             output_preview=_preview(ramuan_stdout),
@@ -778,22 +796,33 @@ def _check_duel_misi_2(folder: Path) -> MissionResult:
     if _duel_call_count(ramuan_calls, "ramuan") < 3:
         return MissionResult(
             fname, title, False,
-            hint=(
-                "TODO 1 (Ramuan): panggil animasi.ramuan(...) saat ramuan berhasil diminum."
-            ),
+            hint="Panggil animasi.ramuan(...) saat ramuan berhasil diminum.",
             output_preview=_preview(ramuan_stdout),
         )
     if not hp_values or hp_values[-1] != 100:
         return MissionResult(
             fname, title, False,
             hint=(
-                "TODO 1 (Ramuan): kalau ramuan sudah habis, beri pesan lalu tulis "
+                "Kalau ramuan sudah habis, beri pesan lalu tulis "
                 "continue agar Naga tidak menyerang."
             ),
             output_preview=_preview(ramuan_stdout),
         )
 
-    # TODO 2: jurus spesial
+    return MissionResult(
+        fname, title, True,
+        badge="🏅 TODO 1 (Ramuan) Selesai!",
+        output_preview=_preview(ramuan_stdout),
+    )
+
+
+def _check_duel_todo_2_jurus(folder: Path) -> MissionResult:
+    fname = _DUEL_SCRIPT
+    title = "Misi 2: Lengkapi TODO — Jurus Spesial"
+    precheck = _duel_todo_precheck(folder, title)
+    if precheck is not None:
+        return precheck
+
     jurus_scenario = {
         "inputs": ["Budi", "2", "2", "4", "4"],
         "rolls": [0, 0, 0, 18],
@@ -815,7 +844,7 @@ def _check_duel_misi_2(folder: Path) -> MissionResult:
         return MissionResult(
             fname, title, False,
             hint=(
-                "TODO 2 (Jurus Spesial): kalau energi kurang dari 2, beri pesan lalu "
+                "Kalau energi kurang dari 2, beri pesan lalu "
                 "tulis continue agar Naga tidak menyerang."
             ),
             output_preview=_preview(jurus_stdout),
@@ -823,12 +852,12 @@ def _check_duel_misi_2(folder: Path) -> MissionResult:
     if not (isinstance(hp_monster_left, (int, float)) and hp_monster_left == 65):
         if hp_monster_left == 30 and energi_left == 2:
             hint = (
-                "TODO 2 (Jurus Spesial): setelah dipakai, energi harus berkurang 2. "
+                "Setelah dipakai, energi harus berkurang 2. "
                 "Pastikan baris energi = energi - 2 ada di dalam cabang energi >= 2."
             )
         else:
             hint = (
-                "TODO 2 (Jurus Spesial): butuh minimal 2 energi (energi >= 2), "
+                "Jurus Spesial butuh minimal 2 energi (energi >= 2), "
                 "kurangi energi 2, lalu kurangi HP Naga 35. "
                 "Kalau energi kurang, beri pesan lalu tulis continue."
             )
@@ -841,7 +870,7 @@ def _check_duel_misi_2(folder: Path) -> MissionResult:
         return MissionResult(
             fname, title, False,
             hint=(
-                "TODO 2 (Jurus Spesial): kurangi energi sebanyak 2 setiap kali jurus dipakai "
+                "Kurangi energi sebanyak 2 setiap kali jurus dipakai "
                 "(energi = energi - 2)."
             ),
             output_preview=_preview(jurus_stdout),
@@ -850,7 +879,7 @@ def _check_duel_misi_2(folder: Path) -> MissionResult:
         return MissionResult(
             fname, title, False,
             hint=(
-                "TODO 2 (Jurus Spesial): kalau energi kurang dari 2, beri pesan lalu "
+                "Kalau energi kurang dari 2, beri pesan lalu "
                 "tulis continue agar Naga tidak menyerang."
             ),
             output_preview=_preview(jurus_stdout),
@@ -858,11 +887,26 @@ def _check_duel_misi_2(folder: Path) -> MissionResult:
     if _duel_call_count(jurus_calls, "jurus") < 1:
         return MissionResult(
             fname, title, False,
-            hint="TODO 2 (Jurus Spesial): panggil animasi.jurus(...) saat jurus berhasil.",
+            hint="Panggil animasi.jurus(...) saat jurus berhasil.",
             output_preview=_preview(jurus_stdout),
         )
 
-    # TODO 3: pesan menang/kalah + animasi akhir
+    return MissionResult(
+        fname, title, True,
+        badge="🏅 TODO 2 (Jurus Spesial) Selesai!",
+        output_preview=_preview(jurus_stdout),
+    )
+
+
+def _check_duel_todo_3_penutup(folder: Path) -> MissionResult:
+    fname = _DUEL_SCRIPT
+    title = "Misi 2: Lengkapi TODO — Penutup Menang/Kalah"
+    precheck = _duel_todo_precheck(folder, title)
+    if precheck is not None:
+        return precheck
+
+    missing: list[str] = []
+
     win_scenario = {
         "inputs": ["Budi"] + ["1"] * 6,
         "default_roll": 18,
@@ -874,33 +918,21 @@ def _check_duel_misi_2(folder: Path) -> MissionResult:
     win_stdout = str(win_result.get("stdout", ""))
     win_calls = win_result.get("calls") or []
     if win_result.get("status") != "ok":
-        return MissionResult(
-            fname, title, False,
-            hint=(
-                "Permainan tidak berhenti setelah Naga kalah. "
-                "Periksa kembali kondisi while (gunakan 'and')."
-            ),
-            output_preview=_preview(win_stdout),
+        missing.append(
+            "saat Naga kalah, game belum berhenti (cek kondisi while: gunakan 'and')"
         )
-    if "menang" not in win_stdout.lower():
-        return MissionResult(
-            fname, title, False,
-            hint=(
-                "TODO 3: saat HP pahlawan masih ada (menang), tampilkan pesan yang memuat "
-                "kata MENANG. Contoh: print(\"MENANG! \" + nama + \" berhasil mengalahkan Naga!\")"
-            ),
-            output_preview=_preview(win_stdout),
-        )
-    win_akhir = _duel_akhir_calls(win_calls)
-    if not any(arg is True or arg == 1 for arg in win_akhir if isinstance(arg, (bool, int))):
-        return MissionResult(
-            fname, title, False,
-            hint=(
-                "TODO 3: saat menang, panggil animasi.akhir(True) "
-                "lalu tampilkan pesan MENANG."
-            ),
-            output_preview=_preview(win_stdout),
-        )
+    else:
+        if "menang" not in win_stdout.lower():
+            missing.append(
+                "pesan MENANG belum tampil saat HP pahlawan masih ada"
+            )
+        win_akhir = _duel_akhir_calls(win_calls)
+        if not any(
+            arg is True or arg == 1
+            for arg in win_akhir
+            if isinstance(arg, (bool, int))
+        ):
+            missing.append("animasi.akhir(True) belum dipanggil saat menang")
 
     lose_scenario = {
         "inputs": ["Budi"] + ["2"] * 12,
@@ -913,37 +945,38 @@ def _check_duel_misi_2(folder: Path) -> MissionResult:
     lose_stdout = str(lose_result.get("stdout", ""))
     lose_calls = lose_result.get("calls") or []
     if lose_result.get("status") != "ok":
-        return MissionResult(
-            fname, title, False,
-            hint=(
-                "Permainan tidak berhenti setelah HP pahlawan habis. "
-                "Periksa kembali kondisi while (gunakan 'and')."
-            ),
-            output_preview=_preview(lose_stdout),
+        missing.append(
+            "saat HP pahlawan habis, game belum berhenti (cek kondisi while: gunakan 'and')"
         )
-    if "kalah" not in lose_stdout.lower():
+    else:
+        if "kalah" not in lose_stdout.lower():
+            missing.append(
+                "pesan KALAH belum tampil saat HP pahlawan habis"
+            )
+        lose_akhir = _duel_akhir_calls(lose_calls)
+        if not any(
+            arg is False or arg == 0
+            for arg in lose_akhir
+            if isinstance(arg, (bool, int))
+        ):
+            missing.append("animasi.akhir(False) belum dipanggil saat kalah")
+
+    if missing:
+        bullets = "\n".join(f"• {item}" for item in missing)
         return MissionResult(
             fname, title, False,
             hint=(
-                "TODO 3: saat HP pahlawan habis (kalah), tampilkan pesan yang memuat "
-                "kata KALAH. Contoh: print(\"KALAH... Naga terlalu kuat. Coba lagi!\")"
+                "TODO 3 belum lengkap. Yang masih kurang:\n"
+                f"{bullets}\n"
+                "Contoh: if hp_pahlawan > 0: animasi.akhir(True); "
+                "print(\"MENANG! ...\") else: animasi.akhir(False); print(\"KALAH...\")"
             ),
-            output_preview=_preview(lose_stdout),
-        )
-    lose_akhir = _duel_akhir_calls(lose_calls)
-    if not any(arg is False or arg == 0 for arg in lose_akhir if isinstance(arg, (bool, int))):
-        return MissionResult(
-            fname, title, False,
-            hint=(
-                "TODO 3: saat kalah, panggil animasi.akhir(False) "
-                "lalu tampilkan pesan KALAH."
-            ),
-            output_preview=_preview(lose_stdout),
+            output_preview=_preview(win_stdout),
         )
 
     return MissionResult(
         fname, title, True,
-        badge="🐉 Duel Monster Ditaklukkan!",
+        badge="🏅 TODO 3 (Penutup) Selesai!",
         output_preview=_preview(win_stdout),
     )
 
@@ -958,7 +991,9 @@ CHECKER_SUITES: dict[str, list[Callable[[Path], MissionResult]]] = {
     ],
     "duel_monster": [
         _check_duel_misi_1,
-        _check_duel_misi_2,
+        _check_duel_todo_1_ramuan,
+        _check_duel_todo_2_jurus,
+        _check_duel_todo_3_penutup,
     ],
 }
 
@@ -1025,17 +1060,29 @@ def format_check_report(folder: Path, checker_id: str, results: list[MissionResu
                 lines.append(f"   Output: {r.output_preview}")
         else:
             if r.hint:
-                lines.append(f"   💡 {r.hint}")
+                hint_lines = r.hint.splitlines() or [""]
+                lines.append(f"   💡 {hint_lines[0]}")
+                for extra in hint_lines[1:]:
+                    lines.append(f"      {extra}")
             if r.output_preview:
                 lines.append(f"   Output saat ini: {r.output_preview}")
 
     lines.append("\n" + "-" * 56)
     if main_results:
         lines.append(f"Progres Misi Utama: {passed_main}/{len(main_results)} selesai")
-        if passed_main == len(main_results):
+        remaining = [r for r in main_results if not r.passed]
+        if not remaining:
+            if checker_id == "duel_monster":
+                lines.append("🐉 Duel Monster Ditaklukkan!")
             lines.append("🎉 MANTAP! Semua misi utama selesai! Tunjukkan ke gurumu ya!")
+        elif len(remaining) == 1:
+            lines.append(f"🔥 Hampir benar! Tinggal 1 bagian lagi: {remaining[0].title}")
+            lines.append("Baca hint 💡 di atas, perbaiki, lalu jalankan 'codero cek' lagi.")
         else:
-            lines.append("Semangat! Selesaikan misi yang masih ⬜ lalu jalankan 'codero cek' lagi.")
+            lines.append("Belum selesai. Bagian yang masih kurang:")
+            for r in remaining:
+                lines.append(f"  ⬜ {r.title}")
+            lines.append("Baca hint 💡 di atas, perbaiki, lalu jalankan 'codero cek' lagi.")
     if bonus_results and all(r.passed for r in bonus_results):
         lines.append("🏆 Bonus ekstra juga berhasil diselesaikan!")
     lines.append("-" * 56)

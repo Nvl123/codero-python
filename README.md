@@ -241,7 +241,7 @@ Di challenge **Duel Monster** kamu memperbaiki 6 bug lalu melengkapi TODO permai
 - **Misi 2:** lengkapi TODO ramuan, jurus spesial, dan pesan penutup menang/kalah.
 - File `animasi.py` jangan diubah — biarkan satu folder dengan `duel_monster_latihan.py`.
 
-Jalankan `codero cek` di folder `duel_monster` untuk mengecek kedua misi secara otomatis. ⚔️
+Jalankan `codero cek` di folder `duel_monster` untuk mengecek kedua misi secara otomatis. Setiap bagian yang belum beres akan diberi 💡 **hint spesifik**; kalau tinggal 1 bagian lagi, laporan akan menandai **🔥 Hampir benar!** beserta daftar bagian yang masih kurang. ⚔️
 
 ---
 
