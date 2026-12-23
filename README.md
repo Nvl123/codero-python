@@ -265,6 +265,8 @@ Jalankan `codero cek` di folder `duel_monster` untuk mengecek kedua misi secara 
 
 Ini **bukan error kode** dan **tidak perlu environment variable khusus**. Penyebab paling umum: folder `Scripts` Python belum masuk ke `PATH` Windows, atau di laptop ada lebih dari satu versi Python.
 
+> **Pindah/copy laptop?** Jangan menyalin folder Python/venv atau isi `PATH` dari laptop lama, karena path di dalamnya masih menunjuk nama user/lokasi laptop lama. Di laptop baru, install ulang Python + `codero` lewat `pip`, lalu jalankan skrip PATH di laptop baru itu.
+
 **Solusi cepat (langsung jalan, tanpa setting apa pun):**
 Ganti `codero` dengan `python -m codero_cli`. Hasilnya **sama persis**:
 ```cmd
@@ -290,9 +292,14 @@ Atau di **PowerShell**:
 irm https://raw.githubusercontent.com/Nvl123/codero-python/main/perbaiki_path.ps1 | iex
 ```
 
-Script itu akan mencari folder `Scripts` Python secara otomatis, menambahkannya ke `PATH` (tanpa duplikat), lalu mengecek apakah `pip` dan `codero` sudah bisa dipakai. Setelah itu, **tutup lalu buka ulang** CMD / PowerShell / VS Code, lalu coba:
+Script itu akan mencari folder `Scripts` dari **semua Python yang terdeteksi** (termasuk Microsoft Store / `pip --user`), menambahkan folder yang berisi `codero.exe` ke `PATH` (tanpa duplikat), lalu mengecek apakah `pip` dan `codero` sudah bisa dipakai. Setelah itu, **tutup SEMUA jendela** CMD / PowerShell / VS Code (bukan hanya membuka tab terminal baru di VS Code yang lama), lalu coba:
 ```cmd
 codero list
+```
+
+Jika script menampilkan `[!] codero.exe belum ditemukan`, artinya package `codero-cli` belum terpasang di Python yang terdeteksi. Install dulu dengan Python yang sama, lalu jalankan script ini lagi:
+```cmd
+python -m pip install --force-reinstall https://github.com/Nvl123/codero-python/archive/refs/heads/main.zip
 ```
 
 > Kalau kamu sudah punya file repo ini di laptop, bisa juga jalankan langsung:
@@ -372,11 +379,26 @@ codero list
   python -m pip install --force-reinstall https://github.com/Nvl123/codero-python/archive/refs/heads/main.zip
   ```
 
+- **Sudah menjalankan script PATH tapi masih `not recognized`?** Buka PowerShell **baru** (bukan terminal lama) lalu jalankan diagnostik ini:
+  ```powershell
+  python -m codero_cli --version
+  py -m codero_cli --version
+  Get-Command codero -All -ErrorAction SilentlyContinue | Format-List Name, Source
+  [Environment]::GetEnvironmentVariable("Path", "User") -split ";" | Select-String -Pattern "Python.*Scripts|codero"
+  ```
+  - Jika `python -m codero_cli --version` berhasil (mis. `1.3.7`), package sudah benar; sementara pakai `python -m codero_cli ...` atau pastikan folder `Scripts` yang berisi `codero.exe` sudah ada di `PATH` user lalu **tutup semua jendela terminal/VS Code** dan buka lagi.
+  - Jika `python` gagal tapi `py` berhasil (atau sebaliknya), berarti `codero` terpasang di Python yang berbeda. Install ulang memakai Python yang ingin dipakai (`python -m pip ...` atau `py -m pip ...`), lalu jalankan `perbaiki_path.ps1` lagi.
+  - Jika script dijalankan di PowerShell **Run as Administrator** / akun lain, `PATH` yang diubah bisa milik akun berbeda. Jalankan lagi sebagai user Windows biasa yang dipakai murid.
+  - Jika `codero.exe` ada di lokasi lain, cari lokasinya lalu tambahkan foldernya ke `PATH`:
+    ```powershell
+    Get-ChildItem "$env:LOCALAPPDATA\Python", "$env:APPDATA\Python", "$env:LOCALAPPDATA\Packages\PythonSoftwareFoundation*" -Recurse -Filter "codero.exe" -ErrorAction SilentlyContinue | Select-Object FullName
+    ```
+
 - **Punya lebih dari satu Python** (mis. 3.9, 3.12 dari Microsoft Store, 3.14)? Perintah `codero` hanya terpasang di folder `Scripts` milik Python yang dipakai saat install. Supaya tidak tertukar, selalu pakai `python -m pip ...` untuk install dan `python -m codero_cli ...` untuk menjalankan.
 
 - **Python dari Microsoft Store** kadang menyimpan script di lokasi berbeda. Cara `python -m codero_cli ...` selalu aman dipakai.
 
-- **Setelah `codero update` / install ulang** tapi masih tidak dikenali, berarti terminal belum di-restart. Tutup semua jendela terminal lalu buka lagi.
+- **Setelah `codero update` / install ulang** tapi masih tidak dikenali, berarti terminal belum di-restart. Tutup **semua** jendela terminal dan VS Code lalu buka lagi.
 
 </details>
 
