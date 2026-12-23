@@ -581,6 +581,32 @@ def _duel_runtime_hint(result: dict) -> str:
     return f"Program error saat dijalankan ({detail}). Baca pesan error dan perbaiki dulu."
 
 
+def _duel_while_uses_or(tree: ast.Module) -> bool:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.While):
+            for child in ast.walk(node.test):
+                if isinstance(child, ast.BoolOp) and isinstance(child.op, ast.Or):
+                    return True
+    return False
+
+
+def _duel_while_uses_and_both(tree: ast.Module) -> bool:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.While):
+            names = {
+                child.id
+                for child in ast.walk(node.test)
+                if isinstance(child, ast.Name)
+            }
+            if (
+                {"hp_pahlawan", "hp_monster"} <= names
+                and isinstance(node.test, ast.BoolOp)
+                and isinstance(node.test.op, ast.And)
+            ):
+                return True
+    return False
+
+
 def _check_duel_misi_1(folder: Path) -> MissionResult:
     fname = _DUEL_SCRIPT
     title = "Misi 1: Perbaiki 6 Bug"
@@ -695,6 +721,65 @@ def _check_duel_misi_1(folder: Path) -> MissionResult:
         return MissionResult(
             fname, title, False,
             hint="Pahlawan seharusnya masih hidup di akhir simulasi. Periksa lagi perubahan HP.",
+            output_preview=_preview(stdout),
+        )
+
+    if _duel_while_uses_or(tree):
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "Game masih memakai 'or' pada kondisi while. "
+                "Ganti menjadi 'and' (hp_pahlawan > 0 and hp_monster > 0) "
+                "agar loop berhenti saat HP Naga atau HP pahlawan habis; "
+                "tidak perlu menambah 'break'."
+            ),
+            output_preview=_preview(stdout),
+        )
+
+    lose_scenario = {
+        "inputs": ["Budi"] + ["2"] * 26,
+        "default_roll": 10,
+    }
+    lose_result = _run_duel_scenario(folder, lose_scenario)
+    lose_status = lose_result.get("status")
+    lose_stdout = str(lose_result.get("stdout", ""))
+    if lose_status in {"input_exhausted", "timeout"}:
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "Saat HP pahlawan habis, game tidak berhenti. "
+                "Pastikan kondisi while memakai 'and' "
+                "(hp_pahlawan > 0 and hp_monster > 0), tanpa mengandalkan 'break' tambahan."
+            ),
+            output_preview=_preview(lose_stdout),
+        )
+    if lose_status == "error":
+        return MissionResult(fname, title, False, hint=_duel_runtime_hint(lose_result))
+    if lose_status != "ok":
+        return MissionResult(
+            fname, title, False,
+            hint="Game berhenti dengan tidak normal saat HP pahlawan habis.",
+            output_preview=_preview(lose_stdout),
+        )
+    lose_hp = (lose_result.get("globals") or {}).get("hp_pahlawan")
+    if not isinstance(lose_hp, (int, float)) or lose_hp > 0:
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "Saat Naga menyerang, HP pahlawan harus berkurang sampai bisa habis. "
+                "Cek baris hp_pahlawan = hp_pahlawan - damage_monster."
+            ),
+            output_preview=_preview(lose_stdout),
+        )
+
+    if not _duel_while_uses_and_both(tree):
+        return MissionResult(
+            fname, title, False,
+            hint=(
+                "Kondisi while harus menggabungkan hp_pahlawan > 0 dan "
+                "hp_monster > 0 dengan 'and'. Jangan hanya mengandalkan "
+                "'break' tambahan agar game berhenti."
+            ),
             output_preview=_preview(stdout),
         )
 
